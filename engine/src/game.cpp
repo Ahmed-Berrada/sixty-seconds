@@ -129,20 +129,19 @@ void Game::move_player() {
   if (best_ask != kNoPrice) bid = std::min(bid, best_ask - 1);
   if (best_bid != kNoPrice) ask = std::max(ask, best_bid + 1);
 
-  const auto place = [&](Side side, OrderId& id, Price& current, Price wanted, std::int32_t ready) {
-    const bool room = side == Side::Buy ? position_ < kInventoryLimit : position_ > -kInventoryLimit;
-    if (book_.alive(id) && (current != wanted || !room)) {
-      book_.cancel(id);
-      id = kNoOrder;
-    }
-    current = wanted;
-    if (!book_.alive(id) && room && now_ >= ready) {
-      scratch_.clear();
-      id = book_.submit(side, wanted, 1, Owner::Player, true, scratch_);
-    }
-  };
-  place(Side::Buy, bid_id_, want_bid_, bid, bid_ready_);
-  place(Side::Sell, ask_id_, want_ask_, ask, ask_ready_);
+  const bool buy_room = position_ < kInventoryLimit;
+  const bool sell_room = position_ > -kInventoryLimit;
+  // Both old prices leave before a new one enters: a new buy placed above the
+  // old sell would trade with it.
+  if (want_bid_ != bid || !buy_room) book_.cancel(bid_id_);
+  if (want_ask_ != ask || !sell_room) book_.cancel(ask_id_);
+  want_bid_ = bid;
+  want_ask_ = ask;
+  scratch_.clear();
+  if (buy_room && now_ >= bid_ready_ && !book_.alive(bid_id_))
+    bid_id_ = book_.submit(Side::Buy, bid, 1, Owner::Player, true, scratch_);
+  if (sell_room && now_ >= ask_ready_ && !book_.alive(ask_id_))
+    ask_id_ = book_.submit(Side::Sell, ask, 1, Owner::Player, true, scratch_);
 }
 
 void Game::take(Side side, Price limit, Qty qty, Owner owner) {

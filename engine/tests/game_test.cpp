@@ -53,6 +53,24 @@ TEST(Game, ThePlayersPricesAreRealOrders) {
   EXPECT_EQ(g.book().volume_at(Side::Sell, g.player_ask(), Owner::Player), 1);
 }
 
+// Moving both prices at once must not make the player trade with themselves:
+// after a quiet second, both orders are in the book.
+TEST(Game, ThePlayerNeverTakesTheirOwnPrice) {
+  for (std::uint64_t seed = 1; seed <= 60; ++seed) {
+    Game g(seed);
+    Rng rng(seed, 79);
+    while (!g.done()) {
+      fidget(g, rng);
+      const auto fills = g.fills().size();
+      const bool quiet = g.now() > kFirstQuote && (fills == 0 || g.fills().back().step + 20 < g.now());
+      g.step();
+      if (g.done() || !quiet || g.fills().size() != fills || std::abs(g.position()) == kInventoryLimit) continue;
+      ASSERT_EQ(g.book().volume_at(Side::Buy, g.player_bid(), Owner::Player), 1) << seed << " " << g.now();
+      ASSERT_EQ(g.book().volume_at(Side::Sell, g.player_ask(), Owner::Player), 1) << seed << " " << g.now();
+    }
+  }
+}
+
 TEST(Game, SameSeedAndSameMovesGiveTheSameGame) {
   EXPECT_EQ(play(RobotKind::Attentive, 5).fingerprint(), play(RobotKind::Attentive, 5).fingerprint());
   EXPECT_NE(play(RobotKind::Attentive, 5).fingerprint(), play(RobotKind::Attentive, 6).fingerprint());

@@ -46,7 +46,7 @@ async function boot(): Promise<void> {
   const raw = (await createEngine({ locateFile: () => wasmUrl })) as unknown as RawEngine
   const rules = raw._rules_version()
   let challenge = readChallenge(location.search, rules)
-  const badLink = !challenge && new URLSearchParams(location.search).has('m')
+  let badLink = !challenge && new URLSearchParams(location.search).has('m')
 
   let chart: MarketChart | null = null
   let replayChart: MarketChart | null = null
@@ -57,6 +57,7 @@ async function boot(): Promise<void> {
   let clock = 0
   let frame = 0
   let replayFrame = 0
+  let replay: Replay | null = null
   let burstUntil = 0
   let recent: Trade[] = []
 
@@ -107,7 +108,7 @@ async function boot(): Promise<void> {
 
   function prepare(next: number, brief: boolean): void {
     cancelAnimationFrame(frame)
-    cancelAnimationFrame(replayFrame)
+    stopReplay()
     running = false
     session?.free()
     seed = next
@@ -188,6 +189,7 @@ async function boot(): Promise<void> {
     const best = Math.max(Number(store.get('best') ?? -Infinity), Math.round(state.euros))
     store.set('best', String(best))
     store.set('played', '1')
+    badLink = false
     finished = {
       seed, moves: [...session.moves], state, best, challenge,
       robots: ROBOTS.map((name) => ({ name, euros: robotScore(raw, seed, name) })),
@@ -199,7 +201,7 @@ async function boot(): Promise<void> {
 
   function reason(s: State): string {
     if (s.fills < 6) return t.whyIdle
-    if (s.euros > 0) return t.whyWon
+    if (s.euros > 0) return s.spread + s.adverse > 0 && s.spread >= s.inventory ? t.whyWon : t.whyWonStock
     if (s.adverse <= s.inventory && s.adverse < 0) return t.whyAdverse
     return s.inventory < 0 ? t.whyStock : t.whySpread
   }
@@ -275,8 +277,14 @@ async function boot(): Promise<void> {
     playWorst(finished)
   }
 
-  function playWorst(game: Finished): void {
+  function stopReplay(): void {
     cancelAnimationFrame(replayFrame)
+    replay?.session.free()
+    replay = null
+  }
+
+  function playWorst(game: Finished): void {
+    stopReplay()
     const from = Math.max(0, Math.floor(game.state.worst / POINT) * POINT - 300)
     const until = Math.min(STEPS - POINT, from + 700)
     replayChart ??= new MarketChart($('replay'), labels(), 140)
@@ -291,7 +299,6 @@ async function boot(): Promise<void> {
     probe.session.free()
     $('worst-cost').textContent = cost < 0 ? t.replayCost(money(lang, cost)) : t.noWorst
 
-    let replay: Replay | null = null
     let last = 0
     const restart = () => {
       replay?.session.free()
@@ -309,10 +316,10 @@ async function boot(): Promise<void> {
       return s.now >= until
     }
     restart()
-    if (still.matches) { while (!forward()) { /* show the whole passage at once */ } replay = free(replay); return }
+    if (still.matches) { while (!forward()) { /* show the whole passage at once */ } stopReplay(); return }
     let rest = 0
     const tick = (now: number) => {
-      if (document.body.dataset.screen !== 'end') { replay = free(replay); return }
+      if (document.body.dataset.screen !== 'end') { stopReplay(); return }
       if (rest && now > rest) { rest = 0; restart() }
       if (!rest && now - last >= 100) { // half speed
         last = now
@@ -322,7 +329,6 @@ async function boot(): Promise<void> {
     }
     replayFrame = requestAnimationFrame(tick)
   }
-  function free(r: Replay | null): null { r?.session.free(); return null }
 
   async function share(): Promise<void> {
     if (!finished) return

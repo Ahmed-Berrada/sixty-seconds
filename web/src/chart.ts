@@ -174,7 +174,7 @@ export class MarketChart {
         const left = Math.min(x + 6, mediaSize.width - wide)
         const cy = Math.max(12, Math.min(mediaSize.height - 14, y))
         g.fillStyle = this.colours.you
-        g.beginPath(); g.roundRect(left, cy - 11, wide, 22, 2); g.fill()
+        g.fillRect(left, cy - 11, wide, 22)
         g.fillStyle = '#fff'
         g.fillText(text, left + 7, cy + 0.5)
       }
