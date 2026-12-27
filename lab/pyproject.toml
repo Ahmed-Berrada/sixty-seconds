@@ -1,0 +1,29 @@
+[build-system]
+requires = ["scikit-build-core==0.11.6", "nanobind==2.9.2"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "sixty-lab"
+version = "1.0.0"
+description = "Robots play Sixty Seconds to check that the market is balanced"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2", "pandas>=2.2"]
+
+[project.scripts]
+sixty-lab = "sixty_lab.study:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.9"]
+
+[tool.scikit-build]
+wheel.packages = ["sixty_lab"]
+build-dir = "../build/lab"
+cmake.build-type = "Release"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "CMakeLists.txt" }, { file = "bindings.cpp" }, { file = "../engine/**/*.cpp" }, { file = "../engine/**/*.hpp" }]
+
+[tool.ruff]
+line-length = 110
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

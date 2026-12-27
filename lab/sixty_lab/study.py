@@ -1,0 +1,97 @@
+"""Plays robots on many markets, stores every game in SQLite, checks the balance.
+
+The settings were chosen on seeds below 10,000. The check uses seeds above one
+million, which no setting has ever seen.
+"""
+
+import argparse
+import sqlite3
+import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from sixty_lab import _engine as engine
+
+CHECK_FROM = 1_000_001
+QUERIES = Path(__file__).resolve().parent.parent / "queries"
+Player = Callable[[int], tuple[int, ...]]
+
+
+def slow_habits() -> engine.Habits:
+    h = engine.Habits()
+    h.reaction, h.decide_every, h.lean = 55, 50, 2
+    return h
+
+
+def players() -> dict[str, Player]:
+    fixed = {
+        f"width {ticks}": (lambda seed, i=i: engine.play_fixed(i, seed))
+        for i, ticks in enumerate(engine.WIDTHS)
+    }
+    robots = {
+        "still": lambda seed: engine.play_robot(0, seed),
+        "distant": lambda seed: engine.play_robot(1, seed),
+        "balanced": lambda seed: engine.play_robot(2, seed),
+        "attentive": lambda seed: engine.play_robot(3, seed),
+        "attentive, slow": lambda seed: engine.play_robot(3, seed, slow_habits()),
+    }
+    return robots | fixed
+
+
+def run(markets: int, first_seed: int = CHECK_FROM) -> pd.DataFrame:
+    seeds = range(first_seed, first_seed + markets)
+    frames = []
+    with ThreadPoolExecutor() as pool:
+        for name, play in players().items():
+            rows = np.array([r[:5] for r in pool.map(play, seeds)], dtype=np.int64)
+            frame = pd.DataFrame(rows, columns=["total", "spread", "adverse", "inventory", "fills"])
+            money = ["total", "spread", "adverse", "inventory"]
+            frame[money] = frame[money] / 2  # half ticks to euros
+            frame.insert(0, "seed", list(seeds))
+            frame.insert(0, "player", name)
+            frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
+
+
+def summary(games: pd.DataFrame) -> pd.DataFrame:
+    by = games.groupby("player", sort=False)
+    out = by["total"].quantile([0.1, 0.5, 0.9]).unstack().set_axis(["p10", "median", "p90"], axis=1)
+    out.insert(0, "wins %", by["total"].apply(lambda t: 100 * (t > 0).mean()))
+    for part in ["spread", "adverse", "inventory", "fills"]:
+        out[part] = by[part].mean()
+    return out.round(1)
+
+
+def verdicts(table: pd.DataFrame) -> dict[str, bool]:
+    return {
+        "a still player loses at least 80 % of the time": table.loc["still", "wins %"] <= 20,
+        "a player who stays very far earns nothing in the median": table.loc["distant", "median"] <= 0,
+        "an attentive player wins at least 60 % of the time": table.loc["attentive", "wins %"] >= 60,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--markets", type=int, default=300)
+    parser.add_argument("--db", type=Path, default=Path("games.sqlite"))
+    args = parser.parse_args()
+
+    games = run(args.markets)
+    with sqlite3.connect(args.db) as db:
+        games.to_sql("games", db, if_exists="replace", index=False)
+        table = summary(games)
+        print(f"{args.markets} markets per player, amounts in euros\n\n{table.to_string()}\n")
+        for query in sorted(QUERIES.glob("*.sql")):
+            print(f"{query.stem}\n{pd.read_sql_query(query.read_text(), db).to_string(index=False)}\n")
+    checks = verdicts(table)
+    for rule, ok in checks.items():
+        print("ok  " if ok else "FAIL", rule)
+    sys.exit(0 if all(checks.values()) else 1)
+
+
+if __name__ == "__main__":
+    main()

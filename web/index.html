@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Soixante secondes, tenir un marché</title>
+    <meta name="description" content="Un jeu d’une minute : affiche un prix d’achat et un prix de vente, sans te faire piéger." />
+    <meta name="theme-color" content="#ffffff" />
+    <meta property="og:title" content="Soixante secondes / Sixty Seconds" />
+    <meta property="og:description" content="Tenir un marché pendant une minute. Make a market for one minute." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body data-screen="home">
+    <main id="home" class="screen">
+      <header class="top">
+        <span class="brand" data-t="brand"></span>
+        <button class="quiet" data-lang-toggle data-t="language"></button>
+      </header>
+      <section class="hero">
+        <div class="pitch">
+          <h1 data-t="headline"></h1>
+          <p class="lead" data-t="intro"></p>
+          <button id="play" class="main" data-t="play"></button>
+          <p class="small" data-t="simulated"></p>
+        </div>
+        <figure>
+          <canvas id="fractal" role="img"></canvas>
+          <figcaption class="small" data-t="fractal"></figcaption>
+        </figure>
+      </section>
+      <section class="how">
+        <h2 data-t="howTitle"></h2>
+        <div class="columns">
+          <div><h3 data-t="how1Title"></h3><p data-t="how1"></p></div>
+          <div><h3 data-t="how2Title"></h3><p data-t="how2"></p></div>
+          <div><h3 data-t="how3Title"></h3><p data-t="how3"></p></div>
+        </div>
+      </section>
+      <footer class="small">
+        <span data-t="agents"></span>
+        <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
+        <span><a href="https://www.tradingview.com/" data-t="chartBy"></a> (<a href="./licences.txt" data-t="licence"></a>)</span>
+      </footer>
+    </main>
+
+    <main id="game" class="screen">
+      <div class="figures">
+        <div><span class="label" data-t="gain"></span><strong id="gain"></strong></div>
+        <div class="stock"><span class="label" data-t="stock"></span><div id="stock" role="img"><i></i></div></div>
+        <div class="end"><span class="label" data-t="time"></span><strong id="time"></strong></div>
+      </div>
+      <div class="stage">
+        <div id="chart" tabindex="0" role="application"></div>
+        <div id="brief" class="sheet" role="dialog" aria-labelledby="brief-title">
+          <h2 id="brief-title" data-t="briefTitle"></h2>
+          <p id="challenge" hidden></p>
+          <ol>
+            <li data-t="brief1"></li>
+            <li data-t="brief2"></li>
+            <li data-t="brief3"></li>
+          </ol>
+          <button id="start" class="main" data-t="start"></button>
+          <p class="small"><span class="touch" data-t="briefTouch"></span><span class="mouse" data-t="briefKeys"></span> <span data-t="speed"></span></p>
+        </div>
+        <div id="pause" class="sheet" role="dialog" aria-labelledby="pause-title" hidden>
+          <h2 id="pause-title" data-t="paused"></h2>
+          <button id="resume" class="main" data-t="resume"></button>
+          <button id="quit" class="quiet" data-t="quit"></button>
+        </div>
+      </div>
+      <p id="hint" aria-live="polite"></p>
+      <div class="pad">
+        <button id="tighter" data-t="tighter"></button>
+        <button id="wider" data-t="wider"></button>
+        <button id="lower" data-t="lower"></button>
+        <button id="higher" data-t="higher"></button>
+      </div>
+      <p class="credit small"><a href="https://www.tradingview.com/" data-t="chartBy"></a></p>
+    </main>
+
+    <main id="end" class="screen">
+      <header class="top">
+        <button class="brand quiet" id="home-link" data-t="brand"></button>
+        <button class="quiet" data-lang-toggle data-t="language"></button>
+      </header>
+      <section class="verdict">
+        <h1 id="verdict" tabindex="-1"></h1>
+        <p id="why" class="lead"></p>
+        <div class="actions">
+          <button id="again" class="main" data-t="same"></button>
+          <button id="fresh" class="second" data-t="fresh"></button>
+          <button id="share" class="second" data-t="share"></button>
+        </div>
+        <p id="share-out" class="small" aria-live="polite"></p>
+      </section>
+      <section class="parts" id="parts"></section>
+      <section class="board">
+        <h2 data-t="board"></h2>
+        <ol id="board"></ol>
+      </section>
+      <section class="worst">
+        <h2 data-t="replayTitle"></h2>
+        <p id="worst-cost" class="small"></p>
+        <div id="replay" role="group"></div>
+      </section>
+      <footer class="small">
+        <span data-t="simulated"></span>
+        <span><span data-t="fingerprint"></span> <code id="print"></code></span>
+        <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
+        <span><a href="https://www.tradingview.com/" data-t="chartBy"></a></span>
+      </footer>
+    </main>
+    <noscript>Ce jeu a besoin de JavaScript. This game needs JavaScript.</noscript>
+  </body>
+</html>

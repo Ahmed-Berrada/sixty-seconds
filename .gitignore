@@ -1,0 +1,10 @@
+build/
+node_modules/
+dist/
+web/src/engine/
+.venv/
+__pycache__/
+*.sqlite
+test-results/
+playwright-report/
+.pytest_cache/

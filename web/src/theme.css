@@ -1,0 +1,16 @@
+/* The whole skin lives here: colours, fonts, corners. */
+:root {
+  --ink: #0a2540;
+  --soft: #5a6b7f;
+  --rule: #d5dce4;
+  --paper: #ffffff;
+  --wash: #f3f6f9;
+  --accent: #0b6e4f;
+  --you: #a34a00;
+  --depth: #2f6f9f;
+  --alert: #c8321f;
+  --good: #0b6e4f;
+  --bad: #b3261e;
+  --font: 'IBM Plex Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --corner: 2px;
+}

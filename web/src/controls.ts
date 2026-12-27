@@ -1,0 +1,82 @@
+import { MAX_SKEW, START_WIDTH, WIDTHS } from './game'
+
+// Every input ends up here as one step of width or one tick of height.
+export class Controls {
+  width = START_WIDTH
+  skew = 0
+  enabled = false
+  private readonly stops: (() => void)[] = []
+
+  constructor(private readonly changed: (width: number, skew: number) => void) {}
+
+  reset(): void { this.width = START_WIDTH; this.skew = 0; this.releaseAll() }
+
+  nudge(dw: number, ds: number): void {
+    if (!this.enabled) return
+    this.width = Math.max(0, Math.min(WIDTHS.length - 1, this.width + dw))
+    this.skew = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, this.skew + ds))
+    this.changed(this.width, this.skew)
+  }
+
+  releaseAll(): void { for (const s of this.stops) s() }
+
+  button(el: HTMLElement, dw: number, ds: number): void {
+    let timer = 0
+    const stop = () => { clearInterval(timer); timer = 0 }
+    this.stops.push(stop)
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      stop()
+      this.nudge(dw, ds)
+      let held = 0
+      timer = window.setInterval(() => { if (++held > 2) this.nudge(dw, ds) }, 75)
+      if (e.isTrusted) el.setPointerCapture(e.pointerId)
+    })
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(name, stop)
+    el.addEventListener('contextmenu', (e) => e.preventDefault())
+    // Keyboard and assistive technology send a click without a pointer.
+    el.addEventListener('click', (e) => { if (e.detail === 0) this.nudge(dw, ds) })
+  }
+
+  keys(target: Window): void {
+    const map: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
+    target.addEventListener('keydown', (e) => {
+      const move = map[e.key]
+      if (!move || !this.enabled || e.altKey || e.ctrlKey || e.metaKey) return
+      e.preventDefault()
+      this.nudge(...move)
+    })
+  }
+
+  // Drag: sideways for the width, up and down for the height. Wheel: the width.
+  surface(el: HTMLElement): void {
+    let from: { x: number; y: number; id: number } | null = null
+    const end = () => { from = null }
+    this.stops.push(end)
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.enabled || (e.target as Element).closest('a')) return
+      from = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      if (e.isTrusted) el.setPointerCapture(e.pointerId)
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (!from || e.pointerId !== from.id) return
+      const [stepX, stepY] = [16, 14]
+      const dx = Math.trunc((e.clientX - from.x) / stepX)
+      const dy = Math.trunc((from.y - e.clientY) / stepY)
+      if (dx === 0 && dy === 0) return
+      from.x += dx * stepX
+      from.y -= dy * stepY
+      this.nudge(dx, dy)
+    })
+    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(name, end)
+    let wheel = 0
+    el.addEventListener('wheel', (e) => {
+      if (!this.enabled) return
+      e.preventDefault()
+      wheel += e.deltaY * (e.deltaMode === 1 ? 33 : 1)
+      const n = Math.trunc(wheel / 60)
+      if (n) { wheel -= n * 60; this.nudge(Math.sign(n), 0) }
+    }, { passive: false })
+  }
+}

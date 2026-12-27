@@ -1,0 +1,89 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  EMSDK_VERSION: 5.0.7
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        preset: [gcc, clang, sanitize]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --preset ${{ matrix.preset }} && cmake --build --preset ${{ matrix.preset }}
+      - run: ctest --preset ${{ matrix.preset }} -j4
+      - run: build/${{ matrix.preset }}/sixty_fingerprint > fingerprint-${{ matrix.preset }}.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'fingerprint-${{ matrix.preset }}', path: 'fingerprint-*.txt' }
+
+  lab:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - working-directory: lab
+        run: |
+          uv sync --locked
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest -q
+          uv run sixty-lab
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 -b "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+          echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
+      - run: scripts/build-wasm.sh
+      - run: node build/wasm/sixty_fingerprint.js > fingerprint-wasm.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: fingerprint-wasm, path: fingerprint-wasm.txt }
+      - working-directory: web
+        run: npm ci
+      - run: scripts/licences.sh
+      - working-directory: web
+        run: |
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium-headless-shell
+          npm run e2e
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: web/dist }
+
+  same-game-everywhere:
+    needs: [engine, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'fingerprint-*', merge-multiple: true }
+      - run: |
+          test "$(ls fingerprint-*.txt | wc -l)" = 4
+          for f in fingerprint-*.txt; do cmp fingerprint-gcc.txt "$f"; done
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [engine, lab, web, same-game-everywhere]
+    runs-on: ubuntu-24.04
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
