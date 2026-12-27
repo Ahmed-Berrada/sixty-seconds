@@ -6,6 +6,8 @@ You make a market: you show a price to buy and a price to sell, and you earn the
 
 ![A game in progress: the market in blue, the player's two prices in orange, the order book behind](docs/game.png)
 
+> **Status: version 1, finished, December 2026.** The game is online and complete.
+
 The market is simulated. No real money, no real company, no advice.
 
 ## What is inside
