@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Soixante secondes, tenir un marché</title>
-    <meta name="description" content="Un jeu d’une minute : affiche un prix d’achat et un prix de vente, sans te faire piéger." />
+    <meta name="description" content="Un jeu d’une minute : achète un peu moins cher, vends un peu plus cher, et fais mieux que le robot." />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:title" content="Soixante secondes / Sixty Seconds" />
     <meta property="og:description" content="Tenir un marché pendant une minute. Make a market for one minute." />
@@ -45,10 +45,22 @@
     </main>
 
     <main id="game" class="screen">
+      <h1 class="unseen" data-t="brand"></h1>
       <div class="figures">
         <div><span class="label" data-t="gain"></span><strong id="gain"></strong></div>
-        <div class="stock"><span class="label" data-t="stock"></span><div id="stock" role="img"><i></i></div></div>
+        <div class="rival"><span class="label" data-t="theRobot"></span><strong id="rival"></strong></div>
         <div class="end"><span class="label" data-t="time"></span><strong id="time"></strong></div>
+        <div class="stock"><span class="label" id="stock-text"></span><div id="stock"><i></i></div></div>
+      </div>
+      <ul class="legend">
+        <li class="price" data-t="legendPrice"></li>
+        <li class="you" data-t="legendYou"></li>
+        <li class="trades" data-t="legendTrades"></li>
+      </ul>
+      <div id="lesson" role="group" aria-labelledby="lesson-count" hidden>
+        <div class="row"><span id="lesson-count" class="label"></span><button id="lesson-skip" class="quiet small" data-t="lessonSkip"></button></div>
+        <p id="lesson-text" aria-live="polite"></p>
+        <div class="row"><p id="lesson-press"></p><button id="lesson-next" class="main"></button></div>
       </div>
       <div class="stage">
         <div id="chart" tabindex="0" role="application"></div>
@@ -60,7 +72,11 @@
             <li data-t="brief2"></li>
             <li data-t="brief3"></li>
           </ol>
-          <button id="start" class="main" data-t="start"></button>
+          <p class="small" data-t="briefRobot"></p>
+          <div class="row">
+            <button id="start" class="main" data-t="start"></button>
+            <button id="lesson-again" class="quiet" data-t="lessonAgain"></button>
+          </div>
           <p class="small"><span class="touch" data-t="briefTouch"></span><span class="mouse" data-t="briefKeys"></span> <span data-t="speed"></span></p>
         </div>
         <div id="pause" class="sheet" role="dialog" aria-labelledby="pause-title" hidden>
@@ -69,12 +85,13 @@
           <button id="quit" class="quiet" data-t="quit"></button>
         </div>
       </div>
-      <p id="hint" aria-live="polite"></p>
       <div class="pad">
-        <button id="tighter" data-t="tighter"></button>
-        <button id="wider" data-t="wider"></button>
-        <button id="lower" data-t="lower"></button>
-        <button id="higher" data-t="higher"></button>
+        <div role="group" aria-labelledby="gap"><p id="gap" class="label"></p>
+          <button id="wider"><b data-t="wider"></b><small data-t="widerHelp"></small></button>
+          <button id="tighter"><b data-t="tighter"></b><small data-t="tighterHelp"></small></button></div>
+        <div role="group" aria-labelledby="level"><p id="level" class="label"></p>
+          <button id="higher"><b data-t="higher"></b><small data-t="higherHelp"></small></button>
+          <button id="lower"><b data-t="lower"></b><small data-t="lowerHelp"></small></button></div>
       </div>
       <p class="credit small"><a href="https://www.tradingview.com/" target="_blank" rel="noopener" data-t="chartBy"></a></p>
     </main>
@@ -86,7 +103,8 @@
       </header>
       <section class="verdict">
         <h1 id="verdict" tabindex="-1"></h1>
-        <p id="why" class="lead"></p>
+        <p id="duel" class="lead"></p>
+        <p id="why"></p>
         <div class="actions">
           <button id="again" class="main" data-t="same"></button>
           <button id="fresh" class="second" data-t="fresh"></button>
@@ -94,15 +112,23 @@
         </div>
         <p id="share-out" class="small" aria-live="polite"></p>
       </section>
-      <section class="parts" id="parts"></section>
-      <section class="board">
-        <h2 data-t="board"></h2>
-        <ol id="board"></ol>
+      <section class="curve">
+        <h2 data-t="curveTitle"></h2>
+        <svg id="curve" role="img"></svg>
+        <p class="small"><span class="key you" data-t="gain"></span><span class="key robot" data-t="theRobot"></span><span id="zone" data-t="curveZone"></span></p>
       </section>
       <section class="worst">
         <h2 data-t="replayTitle"></h2>
-        <p id="worst-cost" class="small"></p>
+        <p id="worst-cost"></p>
         <div id="replay" role="group"></div>
+        <ol id="story"></ol>
+        <div id="lessons"></div>
+      </section>
+      <section class="side">
+        <h2 data-t="partsTitle"></h2>
+        <div class="parts" id="parts"></div>
+        <h2 data-t="board"></h2>
+        <ol id="board"></ol>
       </section>
       <footer class="small">
         <span data-t="simulated"></span>

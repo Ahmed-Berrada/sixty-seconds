@@ -10,7 +10,7 @@ using namespace sixty;
 
 namespace {
 void fidget(Game& g, Rng& rng) {
-  if (rng.below(20) == 0) g.set_quotes(rng.below(10), rng.below(25) - 12);
+  if (rng.below(20) == 0) g.set_quotes(rng.below(5), rng.below(2 * kMaxSkew + 1) - kMaxSkew);
 }
 }  // namespace
 
@@ -47,7 +47,7 @@ TEST(Game, InventoryStaysWithinTheLimitAndTheBookNeverCrosses) {
 
 TEST(Game, ThePlayersPricesAreRealOrders) {
   Game g(3);
-  g.set_quotes(6, 0);
+  g.set_quotes(3, 0);
   for (int i = 0; i < 200; ++i) g.step();
   EXPECT_EQ(g.book().volume_at(Side::Buy, g.player_bid(), Owner::Player), 1);
   EXPECT_EQ(g.book().volume_at(Side::Sell, g.player_ask(), Owner::Player), 1);
@@ -80,5 +80,31 @@ TEST(Game, ThePlayerCannotChangeTheMinute) {
   const Game a = play(RobotKind::Still, 11);
   const Game b = play(RobotKind::Attentive, 11);
   for (int s = 0; s <= kSteps; ++s) ASSERT_EQ(a.true_value(s), b.true_value(s));
-  EXPECT_EQ(a.alert_starts(), b.alert_starts());
+  EXPECT_EQ(a.burst_starts(), b.burst_starts());
+}
+
+// The one thing the player reads: before a jump the trades lean its way, in a
+// rush they do not.
+TEST(Game, ABurstThatGoesOneWayAnnouncesAJump) {
+  int right = 0;
+  int bursts = 0;
+  for (std::uint64_t seed = 1; seed <= 40; ++seed) {
+    const Game g = play(RobotKind::Distant, seed);
+    const Params p;
+    for (const std::int32_t start : g.burst_starts()) {
+      int net = 0;
+      int count = 0;
+      for (const Tape& t : g.tape()) {
+        if (t.step <= start || t.step > start + 70 || t.trade.taker != Owner::Noise) continue;
+        net += t.trade.taker_side == Side::Buy ? 1 : -1;
+        ++count;
+      }
+      const std::int32_t move = g.true_value(start + p.alert_steps + p.jump_steps) - g.true_value(start);
+      const bool jumped = std::abs(move) > 256 * p.jump_min / 2;
+      const bool one_way = 100 * std::abs(net) >= 45 * count;
+      ++bursts;
+      if (one_way == jumped && (!jumped || (net > 0) == (move > 0))) ++right;
+    }
+  }
+  EXPECT_GE(right * 100, bursts * 92) << right << " of " << bursts;
 }

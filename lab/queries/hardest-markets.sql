@@ -1,9 +1,9 @@
--- The markets where the attentive robot does worst, and where its money went.
+-- The markets where the reader robot does worst, and where its money went.
 WITH ranked AS (
   SELECT seed, total, spread, adverse, inventory,
          RANK() OVER (ORDER BY total) AS place
   FROM games
-  WHERE player = 'attentive'
+  WHERE player = 'reader'
 )
 SELECT r.place, r.seed, r.total, r.spread, r.adverse, r.inventory, s.total AS still_total
 FROM ranked AS r

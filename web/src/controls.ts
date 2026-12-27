@@ -1,10 +1,11 @@
-import { MAX_SKEW, START_WIDTH, WIDTHS } from './game'
+import { MAX_SKEW, SKEW_STEP, START_WIDTH, WIDTHS } from './game'
 
-// Every input ends up here as one step of width or one tick of height.
+// Every input ends up here as one step of width or of height.
 export class Controls {
   width = START_WIDTH
   skew = 0
   enabled = false
+  allow: ((dw: number, ds: number) => boolean) | null = null // the lesson asks for one button at a time
   private readonly stops: (() => void)[] = []
 
   constructor(private readonly changed: (width: number, skew: number) => void) {}
@@ -12,9 +13,9 @@ export class Controls {
   reset(): void { this.width = START_WIDTH; this.skew = 0; this.releaseAll() }
 
   nudge(dw: number, ds: number): void {
-    if (!this.enabled) return
+    if (!this.enabled || (this.allow && !this.allow(dw, ds))) return
     this.width = Math.max(0, Math.min(WIDTHS.length - 1, this.width + dw))
-    this.skew = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, this.skew + ds))
+    this.skew = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, this.skew + ds * SKEW_STEP))
     this.changed(this.width, this.skew)
   }
 
@@ -30,7 +31,7 @@ export class Controls {
       stop()
       this.nudge(dw, ds)
       let held = 0
-      timer = window.setInterval(() => { if (++held > 2) this.nudge(dw, ds) }, 75)
+      timer = window.setInterval(() => { if (++held > 2) this.nudge(dw, ds) }, 120)
       if (e.isTrusted) el.setPointerCapture(e.pointerId)
     })
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(name, stop)
@@ -61,7 +62,7 @@ export class Controls {
     })
     el.addEventListener('pointermove', (e) => {
       if (!from || e.pointerId !== from.id) return
-      const [stepX, stepY] = [16, 14]
+      const [stepX, stepY] = [40, 28]
       const dx = Math.trunc((e.clientX - from.x) / stepX)
       const dy = Math.trunc((from.y - e.clientY) / stepY)
       if (dx === 0 && dy === 0) return
@@ -75,8 +76,8 @@ export class Controls {
       if (!this.enabled) return
       e.preventDefault()
       wheel += e.deltaY * (e.deltaMode === 1 ? 33 : 1)
-      const n = Math.trunc(wheel / 60)
-      if (n) { wheel -= n * 60; this.nudge(Math.sign(n), 0) }
+      const n = Math.trunc(wheel / 100)
+      if (n) { wheel -= n * 100; this.nudge(Math.sign(n), 0) }
     }, { passive: false })
   }
 }

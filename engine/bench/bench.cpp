@@ -14,7 +14,7 @@ using namespace sixty;
 namespace {
 void WholeGame(benchmark::State& state) {
   std::uint64_t seed = 1;
-  for (auto _ : state) benchmark::DoNotOptimize(play(RobotKind::Attentive, seed++).fingerprint());
+  for (auto _ : state) benchmark::DoNotOptimize(play(RobotKind::Reader, seed++).fingerprint());
   state.SetItemsProcessed(state.iterations() * kSteps);
 }
 BENCHMARK(WholeGame)->Unit(benchmark::kMillisecond);

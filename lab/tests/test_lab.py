@@ -18,7 +18,7 @@ def test_no_fixed_distance_is_a_winning_plan(games):
     table = study.summary(games)
     widths = table[table.index.str.startswith("width")]
     assert (widths["wins %"] < 60).all()
-    assert (widths["median"] < 0.1 * table.loc["attentive", "median"]).all()
+    assert (widths["median"] < 0.1 * table.loc["reader", "median"]).all()
 
 
 def test_the_parts_make_the_total(games):

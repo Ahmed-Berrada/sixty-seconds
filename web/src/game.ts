@@ -5,21 +5,22 @@ export interface RawEngine {
   _rules_version(): number
   _session_new(seed: number, robot: number): number
   _session_free(s: number): void
+  _session_open(s: number, open: number): void
   _session_quotes(s: number, width: number, skew: number): void
   _session_step(s: number, steps: number): void
   _session_state(s: number): number
-  _session_depth(s: number): number
   _session_trades(s: number): number
 }
 
 export const STEPS = 6000
 export const STEP_MS = 10
-export const WIDTHS = [1, 2, 3, 4, 6, 9, 13, 18, 24, 32] as const
-export const START_WIDTH = 2
-export const MAX_SKEW = 12
-export const LIMIT = 10
-export const DEPTH = 81
-export const ROBOTS = ['still', 'distant', 'balanced', 'attentive'] as const
+export const WIDTHS = [2, 3, 6, 12, 24] as const
+export const START_WIDTH = 1
+export const MAX_SKEW = 6
+export const SKEW_STEP = 2 // what one press moves
+export const LIMIT = 5
+export const ROBOTS = ['still', 'distant', 'balanced', 'attentive', 'reader', 'apprentice'] as const
+export const RIVAL = 'apprentice' // the robot shown during the game
 export type RobotName = (typeof ROBOTS)[number]
 
 export interface State {
@@ -62,6 +63,7 @@ export class Session {
     this.raw._session_quotes(this.ptr, w, k)
   }
 
+  open(yes: boolean): void { this.raw._session_open(this.ptr, yes ? 1 : 0) }
   step(n: number): void { this.raw._session_step(this.ptr, n) }
 
   state(): State {
@@ -74,13 +76,6 @@ export class Session {
       done: v(8) === 1, fills: v(9), spread: v(10) / 2, adverse: v(11) / 2, inventory: v(12) / 2, worst: v(13),
       fingerprint: hex(v(15)) + hex(v(14)),
     }
-  }
-
-  // Copies: the engine reuses its buffers on the next call.
-  depth(): { from: number; bids: Int32Array; asks: Int32Array } {
-    const at = this.raw._session_depth(this.ptr) >> 2
-    const h = this.raw.HEAP32
-    return { from: h[at] ?? 0, bids: h.slice(at + 1, at + 1 + DEPTH), asks: h.slice(at + 1 + DEPTH, at + 1 + 2 * DEPTH) }
   }
 
   trades(): Trade[] {
@@ -122,4 +117,22 @@ export function robotScore(raw: RawEngine, seed: number, robot: RobotName): numb
   const euros = s.state().euros
   s.free()
   return euros
+}
+
+export interface Crowd { buys: number; sells: number }
+
+// How many moments of the last 0.4 s saw customers buy, and how many saw them sell.
+export function crowd(trades: readonly Trade[], now: number, span = 40): Crowd {
+  const steps = new Map<number, number>()
+  for (const t of trades) if (t.step > now - span && t.step <= now) steps.set(t.step, t.side)
+  const sides = [...steps.values()]
+  const buys = sides.filter((x) => x > 0).length
+  return { buys, sells: sides.length - buys }
+}
+// +1 or -1 when a crowd goes one way, 0 when it goes both ways, null when it is calm.
+export function direction({ buys, sells }: Crowd): 1 | -1 | 0 | null {
+  const all = buys + sells
+  if (all < 14) return null
+  if (Math.abs(buys - sells) < 0.6 * all) return 0
+  return buys > sells ? 1 : -1
 }

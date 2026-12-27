@@ -3,16 +3,22 @@ import './theme.css'
 import './layout.css'
 import createEngine from './engine/engine.js'
 import wasmUrl from './engine/engine.wasm?url'
-import { MarketChart, POINT, type ChartLabels } from './chart'
+import { MarketChart, type ChartLabels } from './chart'
 import { Controls } from './controls'
 import { drawFractal } from './fractal'
-import { LIMIT, ROBOTS, Replay, STEPS, STEP_MS, Session, robotScore, type Move, type RawEngine, type State, type Trade } from './game'
+import { drawCurve } from './curve'
+import { LIMIT, RIVAL, ROBOTS, Replay, STEPS, STEP_MS, Session, WIDTHS, robotScore, type Move, type RawEngine, type State } from './game'
 import { TEXTS, money, pickLang, price, type Lang, type Text } from './i18n'
+import { LESSON_STEPS, Lesson } from './lesson'
 import { challengeUrl, readChallenge, type Challenge } from './link'
+import { POINT } from './point'
+import { tell } from './story'
 
 // A real jump comes early in this minute, it ruins a player who does not move
 // and rewards one who does: a fair first lesson.
-const FIRST_SEED = 113
+const FIRST_SEED = 263
+// A market that shows, in the right order and quickly, what the lesson explains.
+const LESSON_SEED = 2828
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id)
@@ -25,7 +31,7 @@ const store = {
 }
 
 type Screen = 'home' | 'game' | 'end'
-interface Finished { seed: number; moves: Move[]; state: State; robots: { name: (typeof ROBOTS)[number]; euros: number }[]; best: number; challenge: Challenge | null }
+interface Finished { seed: number; moves: Move[]; state: State; robots: { name: (typeof ROBOTS)[number]; euros: number }[]; best: number; challenge: Challenge | null; mine: number[]; theirs: number[] }
 
 let lang: Lang = pickLang(store.get('lang'), navigator.languages)
 let t: Text = TEXTS[lang]
@@ -34,6 +40,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)')
 const labels = (s?: State): ChartLabels => ({
   bid: s ? `${t.chipBuy} ${price(lang, s.bid)}` : '',
   ask: s ? `${t.chipSell} ${price(lang, s.ask)}` : '',
+  buyers: t.crowdBuy, sellers: t.crowdSell,
   price: (ticks) => price(lang, ticks),
 })
 
@@ -56,12 +63,17 @@ async function boot(): Promise<void> {
   let running = false
   let clock = 0
   let frame = 0
-  let replayFrame = 0
-  let replay: Replay | null = null
-  let burstUntil = 0
-  let recent: Trade[] = []
+  let rival: Session | null = null
+  let mine: number[] = []
+  let theirs: number[] = []
+  let lesson: Lesson | null = null
+  let unlock = 0
 
-  const controls = new Controls((w, s) => session?.quotes(w, s))
+  const controls = new Controls((w, s) => {
+    session?.quotes(w, s)
+    settings()
+    if (lesson && !running) pressed(w, s)
+  })
   controls.keys(window)
   controls.surface($('chart'))
   controls.button($('tighter'), -1, 0)
@@ -79,53 +91,49 @@ async function boot(): Promise<void> {
     gain.textContent = money(lang, s.euros)
     gain.className = s.euros > 0 ? 'up' : s.euros < 0 ? 'down' : ''
     $('time').textContent = t.seconds(Math.ceil(((STEPS - s.now) * STEP_MS) / 1000))
-    const stock = $('stock')
-    const bar = stock.firstElementChild as HTMLElement
+    if (rival) $('rival').textContent = money(lang, rival.state().euros)
+    const bar = $('stock').firstElementChild as HTMLElement
     const share = (Math.abs(s.position) / LIMIT) * 50
     bar.style.width = `${share}%`
     bar.style.left = `${s.position < 0 ? 50 - share : 50}%`
-    stock.classList.toggle('full', Math.abs(s.position) >= LIMIT - 1)
-    stock.setAttribute('aria-label', `${t.stock} : ${s.position * 100}`)
+    const full = Math.abs(s.position) >= LIMIT
+    const shares = Math.abs(s.position) * 100
+    const text = $('stock-text')
+    text.textContent = s.position === 0 ? t.stockNone : s.position > 0 ? t.stockLong(shares, full) : t.stockShort(shares, full)
+    text.classList.toggle('full', full)
   }
 
-  function hint(s: State): void {
-    let text = ''
-    let alert = false
-    if (s.now < burstUntil) { text = t.hintBurst; alert = true }
-    else if (s.position >= LIMIT - 1) text = t.hintLong
-    else if (s.position <= 1 - LIMIT) text = t.hintShort
-    else if (s.now < 300) text = t.hintStart
-    const el = $('hint')
-    if (el.textContent !== text) el.textContent = text
-    el.classList.toggle('alert', alert)
+  function settings(): void {
+    $('gap').textContent = t.gapTitle(2 * (WIDTHS[controls.width] ?? 0))
+    $('level').textContent = t.levelTitle(controls.skew)
   }
 
-  // The same thing the red bars show: many trades within a quarter of a second.
-  function watchBurst(s: State, trades: Trade[]): void {
-    recent = [...recent, ...trades].filter((x) => x.step > s.now - 25)
-    if (new Set(recent.map((x) => x.step)).size >= 8) burstUntil = s.now + 70
-  }
-
-  function prepare(next: number, brief: boolean): void {
+  function prepare(next: number, brief: boolean, teach = false): void {
     cancelAnimationFrame(frame)
-    stopReplay()
     running = false
     session?.free()
     seed = next
     session = new Session(raw, seed)
-    burstUntil = 0
-    recent = []
+    rival?.free()
+    rival = teach ? null : new Session(raw, seed, RIVAL)
+    mine = [0]
+    theirs = [0]
+    lesson = teach ? new Lesson((p) => price(lang, p)) : null
+    document.body.toggleAttribute('data-lesson', teach)
+    ask(null)
+    if (teach) { $('lesson-count').textContent = t.lessonCount(1, LESSON_STEPS); $('lesson-text').textContent = t.lesson1; $('lesson-skip').style.visibility = ''; session.open(false) }
     show('game')
     chart ??= new MarketChart($('chart'), labels())
     chart.clear()
+    chart.you = !teach
     controls.reset()
+    settings()
     controls.enabled = false
-    session.step(POINT)
+    advance()
     const s = session.state()
     chart.setLabels(labels(s))
     chart.push(session, s)
     figures(s)
-    $('hint').textContent = ''
     $('pause').hidden = true
     $('brief').hidden = !brief
     briefText()
@@ -139,11 +147,86 @@ async function boot(): Promise<void> {
     box.textContent = challenge ? t.challenged(money(lang, challenge.score)) : t.oldChallenge
   }
 
+  function advance(): void {
+    session?.step(POINT)
+    rival?.step(POINT)
+    mine.push(session?.state().euros ?? 0)
+    theirs.push(rival?.state().euros ?? 0)
+  }
+
+  // The lesson: the market runs, stops at an idea, waits for the player.
+  function ask(shown: Lesson | null): void {
+    // The card keeps its place and its text while the market runs.
+    $('lesson').hidden = !lesson
+    const pad = [...document.querySelectorAll<HTMLButtonElement>('.pad button')]
+    const next = $<HTMLButtonElement>('lesson-next')
+    for (const b of pad) { b.classList.remove('wanted'); b.disabled = lesson !== null }
+    next.disabled = true
+    $('lesson-press').textContent = ''
+    controls.allow = null
+    if (!shown) return
+    const card = shown.card(t)
+    $('lesson-count').textContent = t.lessonCount(card.number, LESSON_STEPS)
+    $('lesson-text').textContent = card.text
+    $('lesson-skip').style.visibility = card.last ? 'hidden' : ''
+    next.textContent = card.last ? t.lessonEnd : t.lessonNext
+    if (card.key) {
+      const button = $<HTMLButtonElement>(card.key)
+      button.classList.add('wanted')
+      button.disabled = false
+      $('lesson-press').textContent = t.lessonPress(t[card.key])
+      controls.allow = (dw, ds) => shown.allows(dw, ds)
+      button.focus({ preventScroll: true })
+    } else {
+      // A double tap on the previous card must not dismiss this one unread.
+      window.clearTimeout(unlock)
+      unlock = window.setTimeout(() => {
+        if (lesson !== shown || running) return
+        next.disabled = false
+        next.focus({ preventScroll: true })
+      }, 400)
+    }
+  }
+
+  function halt(): void {
+    running = false
+    controls.releaseAll()
+    controls.enabled = lesson?.card(t).key != null
+    if (chart && lesson) chart.you = lesson.quotesShown
+    chart?.show()
+    ask(lesson)
+  }
+
+  // Each press moves the market a little, so that the new prices are seen.
+  function pressed(width: number, skew: number): void {
+    if (!lesson || !session || !chart) return
+    advance()
+    const s = session.state()
+    chart.setLabels(labels(s))
+    lesson.observe(s, chart.push(session, s))
+    figures(s)
+    if (lesson.satisfied(width, skew)) goOn()
+  }
+
+  function goOn(): void {
+    if (!lesson) return
+    if (lesson.card(t).last) { endLesson(); return }
+    lesson.next()
+    session?.open(lesson.open)
+    start()
+  }
+
+  function endLesson(): void {
+    store.set('taught', '1')
+    openGame()
+  }
+
   function start(): void {
     $('brief').hidden = true
     $('pause').hidden = true
+    ask(null)
     running = true
-    controls.enabled = true
+    controls.enabled = lesson === null
     clock = performance.now()
     $('chart').focus({ preventScroll: true })
     cancelAnimationFrame(frame)
@@ -167,15 +250,15 @@ async function boot(): Promise<void> {
     let s: State | null = null
     while (now - clock >= POINT * STEP_MS) {
       clock += POINT * STEP_MS
-      session.step(POINT)
+      advance()
       s = session.state()
       chart.setLabels(labels(s))
-      watchBurst(s, chart.push(session, s))
+      const trades = chart.push(session, s)
+      if (lesson?.watch(s, trades)) { figures(s); halt(); return }
       if (s.done) break
     }
     if (s) {
       figures(s)
-      hint(s)
       if (s.done) { finish(s); return }
     }
     frame = requestAnimationFrame(loop)
@@ -186,12 +269,12 @@ async function boot(): Promise<void> {
     controls.enabled = false
     controls.releaseAll()
     if (!session) return
-    const best = Math.max(Number(store.get('best') ?? -Infinity), Math.round(state.euros))
-    store.set('best', String(best))
-    store.set('played', '1')
+    const best = Math.max(Number(store.get(`best.${rules}`) ?? -Infinity), Math.round(state.euros))
+    store.set(`best.${rules}`, String(best))
+    store.set(`played.${rules}`, '1')
     badLink = false
     finished = {
-      seed, moves: [...session.moves], state, best, challenge,
+      seed, moves: [...session.moves], state, best, challenge, mine, theirs,
       robots: ROBOTS.map((name) => ({ name, euros: robotScore(raw, seed, name) })),
     }
     show('end')
@@ -200,7 +283,7 @@ async function boot(): Promise<void> {
   }
 
   function reason(s: State): string {
-    if (s.fills < 6) return t.whyIdle
+    if (s.fills < 6 && Math.abs(s.euros) < 30) return t.whyIdle
     if (s.euros > 0) return s.spread + s.adverse > 0 && s.spread >= s.inventory ? t.whyWon : t.whyWonStock
     if (s.adverse <= s.inventory && s.adverse < 0) return t.whyAdverse
     return s.inventory < 0 ? t.whyStock : t.whySpread
@@ -212,6 +295,8 @@ async function boot(): Promise<void> {
     const total = Math.round(s.euros)
     const plain = money(lang, Math.abs(total), false)
     $('verdict').textContent = total > 0 ? t.won(plain) : total < 0 ? t.lost(plain) : t.flat
+    const theirTotal = Math.round(robots.find((r) => r.name === RIVAL)?.euros ?? 0)
+    $('duel').textContent = total > theirTotal ? (total > 0 ? t.beat : t.lessBad)(money(lang, theirTotal)) : total < theirTotal ? t.beaten(money(lang, theirTotal)) : t.level
     $('why').textContent = reason(s)
     $('print').textContent = s.fingerprint
     $('share-out').textContent = ''
@@ -274,60 +359,61 @@ async function boot(): Promise<void> {
     record.className = 'small'
     record.append(Object.assign(document.createElement('span'), { textContent: t.best }), Object.assign(document.createElement('span'), { textContent: money(lang, best) }))
     $('board').append(record)
-    playWorst(finished)
+    explain(finished)
   }
 
-  function stopReplay(): void {
-    cancelAnimationFrame(replayFrame)
-    replay?.session.free()
-    replay = null
-  }
+  function explain(game: Finished): void {
+    const story = tell(raw, game.seed, game.moves, game.state)
+    const curve = document.querySelector<SVGSVGElement>('#curve')
+    if (curve) {
+      curve.setAttribute('aria-label', t.curveAlt)
+      drawCurve(curve, game.mine, game.theirs, story ? [game.state.worst / POINT, game.state.worst / POINT + 200 / POINT] : null)
+    }
+    $('zone').hidden = !story
+    $('replay').hidden = !story
+    $('story').replaceChildren()
+    $('lessons').replaceChildren()
+    $('worst-cost').textContent = story ? t.storyCost(money(lang, story.cost)) : t.noWorst
+    if (!story) return
 
-  function playWorst(game: Finished): void {
-    stopReplay()
-    const from = Math.max(0, Math.floor(game.state.worst / POINT) * POINT - 300)
-    const until = Math.min(STEPS - POINT, from + 700)
-    replayChart ??= new MarketChart($('replay'), labels(), 140)
+    replayChart ??= new MarketChart($('replay'), labels())
     const view = replayChart
     $('replay').setAttribute('aria-label', t.replayTitle)
-
-    const probe = new Replay(new Session(raw, game.seed), game.moves)
-    probe.advance(game.state.worst)
-    const before = probe.session.state().euros
-    probe.advance(200)
-    const cost = Math.round(probe.session.state().euros - before)
-    probe.session.free()
-    $('worst-cost').textContent = cost < 0 ? t.replayCost(money(lang, cost)) : t.noWorst
-
-    let last = 0
-    const restart = () => {
-      replay?.session.free()
-      replay = new Replay(new Session(raw, game.seed), game.moves)
-      view.clear()
-      replay.advance(from)
-      replay.session.trades()
-    }
-    const forward = () => {
-      if (!replay) return true
+    view.clear()
+    const replay = new Replay(new Session(raw, game.seed), game.moves)
+    replay.advance(story.from)
+    replay.session.trades()
+    let [low, high] = [Infinity, -Infinity]
+    while (replay.session.state().now < story.until) {
       replay.advance(POINT)
       const s = replay.session.state()
       view.setLabels(labels(s))
       view.push(replay.session, s)
-      return s.now >= until
+      low = Math.min(low, s.mid)
+      high = Math.max(high, s.mid)
     }
-    restart()
-    if (still.matches) { while (!forward()) { /* show the whole passage at once */ } stopReplay(); return }
-    let rest = 0
-    const tick = (now: number) => {
-      if (document.body.dataset.screen !== 'end') { stopReplay(); return }
-      if (rest && now > rest) { rest = 0; restart() }
-      if (!rest && now - last >= 100) { // half speed
-        last = now
-        if (forward()) rest = now + 2500
-      }
-      replayFrame = requestAnimationFrame(tick)
+    replay.session.free()
+    const { stock, picked, end } = story.marks
+    view.still(low, high, [stock, ...(picked ? [picked] : []), end])
+
+    const shares = Math.abs(story.stock) * 100
+    const facts = [story.stock === 0 ? t.storyStockNone : story.stock > 0 ? t.storyStockLong(shares) : t.storyStockShort(shares)]
+    if (story.picked) {
+      const at = price(lang, story.picked.price)
+      facts.push(story.picked.side > 0 ? t.storyPickedBuy(story.picked.count * 100, at) : t.storyPickedSell(story.picked.count * 100, at))
     }
-    replayFrame = requestAnimationFrame(tick)
+    const cents = Math.round(Math.abs(story.move))
+    facts.push(cents < 3 ? t.storyFlat : t.storyMove(cents, story.move > 0))
+    $('story').replaceChildren(...facts.map((text, i) => {
+      const li = document.createElement('li')
+      li.append(Object.assign(document.createElement('i'), { textContent: String(i + 1) }), Object.assign(document.createElement('span'), { textContent: text }))
+      return li
+    }))
+    const advice: string[] = []
+    if (story.sign) advice.push(t.storySign(story.sign.buys, story.sign.sells))
+    if (story.wider !== null) advice.push(t.storyWider(money(lang, story.wider), money(lang, story.cost)))
+    if (Math.abs(story.stock) >= 2 && story.stockCost < story.cost * 0.7) advice.push(t.storyStock(money(lang, Math.max(story.stockCost, story.cost))))
+    $('lessons').replaceChildren(...advice.map((text) => Object.assign(document.createElement('p'), { textContent: text })))
   }
 
   async function share(): Promise<void> {
@@ -357,6 +443,7 @@ async function boot(): Promise<void> {
     }
     $('fractal').setAttribute('aria-label', t.fractalAlt)
     $('chart').setAttribute('aria-label', t.chartAlt)
+    settings()
     if (document.body.dataset.screen === 'end') renderEnd()
   }
 
@@ -366,9 +453,14 @@ async function boot(): Promise<void> {
       store.set('lang', lang)
       translate()
     })
-  $('play').addEventListener('click', () => prepare(challenge?.seed ?? (store.get('played') ? freshSeed() : FIRST_SEED), true))
+  const openGame = () => prepare(challenge?.seed ?? (store.get(`played.${rules}`) ? freshSeed() : FIRST_SEED), true)
+  const openLesson = () => { prepare(LESSON_SEED, false, true) }
+  $('play').addEventListener('click', () => (store.get('taught') ? openGame() : openLesson()))
+  $('lesson-again').addEventListener('click', openLesson)
+  $('lesson-skip').addEventListener('click', endLesson)
+  $('lesson-next').addEventListener('click', goOn)
   $('start').addEventListener('click', start)
-  $('resume').addEventListener('click', start)
+  $('resume').addEventListener('click', () => { $('pause').hidden = true; start() })
   $('quit').addEventListener('click', () => show('home'))
   $('again').addEventListener('click', () => prepare(finished?.seed ?? seed, false))
   $('fresh').addEventListener('click', () => { challenge = null; prepare(freshSeed(), false) })

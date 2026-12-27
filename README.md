@@ -2,9 +2,11 @@
 
 **[Play one minute](https://ahmed-berrada.github.io/sixty-seconds/)** · in French or English, on a phone or a computer, nothing to install.
 
-You make a market: you show a price to buy and a price to sell, and you earn the difference when people trade with you. Some of them know more than you do. When trades speed up, the price may be about to jump, and your prices follow the market 0.8 seconds late.
+You are the dealer. You buy a share from customers a little lower, sell it to them a little higher, and keep the difference. Some of them know more than you do. When a crowd arrives, look which way it goes: if everyone buys at once, the price may be about to jump; if some buy while others sell, it is just rush hour and good business. A robot plays the same minute next to you. To win, end above it and above zero.
 
-![A game in progress: the market in blue, the player's two prices in orange, the order book behind](docs/game.png)
+The first visit starts with a short lesson: a simulated market that stops at each new idea.
+
+![A game in progress: the market in blue, the player's two prices in orange, the customers who buy and sell below](docs/game.png)
 
 > **Status: version 1, finished, December 2026.** The game is online and complete.
 
@@ -27,21 +29,29 @@ The market is simulated. No real money, no real company, no advice.
 
 **The balance is measured, not guessed.** The settings were chosen on seeds below 10,000 and checked on 300 markets they had never seen:
 
-| Player | Games won | Median result |
-|---|---|---|
-| Never touches anything | 8 % | −€400 |
-| Stays as far as possible | 0 % | €0 |
-| Attentive robot, 0.4 s reaction | 98 % | +€118 |
-| Attentive robot, slower | 59 % | +€21 |
+| Player | Ends above zero | Also beats the opponent | Median result |
+|---|---|---|---|
+| Never touches anything | 18 % | 10 % | −€138 |
+| Presses buttons at random | 28 % | 21 % | −€118 |
+| Stays as far as possible | 0 % | 0 % | €0 |
+| Steps back from every crowd | 38 % | 21 % | −€36 |
+| Reads the crowd, with a person's reflexes (the opponent) | 52 % | | +€3 |
+| Reads the crowd, faster | 64 % | 46 % | +€50 |
 
-`lab/queries/` holds the SQL that finds the hardest markets and what attention is worth.
+The robots see trades late and press one button at a time, like a person.
+
+In the first version, stepping back from every crowd ended above zero 98 % of the time, so following the on-screen advice was enough, and pressing at random did so 41 % of the time. The advice is gone and the market now asks for a judgement.
+
+**The worst moment is explained by replaying it.** The page finds your two worst seconds, says what you held and who traded with you, then replays the same minute with wider prices from the moment the crowd gave the sign.
+
+`lab/queries/` holds the SQL that finds the hardest markets and what reading the crowd is worth.
 
 ## Speed
 
 | Measure | Result |
 |---|---|
-| A whole game: 6,000 steps, robot included | 2.5 ms |
-| One book operation (add with matching, or cancel) | p50 30 ns, p99 60 ns, p99.9 90 ns |
+| A whole game: 6,000 steps, robot included | 2.4 ms |
+| One book operation (add with matching, or cancel) | p50 30 ns, p99 60 ns, p99.9 100 ns |
 
 Ryzen 7 7735HS, Ubuntu 24.04 under WSL2, g++ 13.3 `-O3`, one pinned core, one million operations on a book of about 400 orders. Reading the clock alone takes 20 ns and is included. Run it with `cmake --preset bench && cmake --build --preset bench && build/bench/sixty_bench`.
 
@@ -49,7 +59,7 @@ Ryzen 7 7735HS, Ubuntu 24.04 under WSL2, g++ 13.3 `-O3`, one pinned core, one mi
 
 - The other market makers are simple. They refill the book around the true value and do not react to the player.
 - The jumps, bursts and informed traders are my model, not a fit to real data.
-- The attentive robot applies the strategy the game teaches. Its win rate says the game is winnable, not that people win as often.
+- The best robot applies the strategy the lesson teaches. Its win rate says the game is winnable, not that people win as often. Pressing at random still beats the opponent about one time in five: over one minute, luck counts.
 
 ## Run it
 

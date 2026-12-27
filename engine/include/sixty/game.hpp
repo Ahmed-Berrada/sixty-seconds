@@ -9,37 +9,39 @@
 namespace sixty {
 
 // Bump when a rule or a number below changes: a challenge link carries it.
-inline constexpr std::int32_t kRulesVersion = 1;
+inline constexpr std::int32_t kRulesVersion = 2;
 
 inline constexpr std::int32_t kSteps = 6000;  // one step = 10 ms of play
-inline constexpr std::int32_t kInventoryLimit = 10;
+inline constexpr std::int32_t kInventoryLimit = 5;
 inline constexpr std::int32_t kFirstQuote = 50;  // the player's prices enter the book after half a second
 inline constexpr std::int32_t kMarkout = 100;  // adverse selection is read 1 s after the fill
 inline constexpr std::int32_t kWorstWindow = 200;
 
 // Distance between the player's price and the market, in ticks.
-inline constexpr std::array<Price, 10> kWidths{1, 2, 3, 4, 6, 9, 13, 18, 24, 32};
-inline constexpr std::int32_t kStartWidth = 2;
-inline constexpr std::int32_t kMaxSkew = 12;
+inline constexpr std::array<Price, 5> kWidths{2, 3, 6, 12, 24};
+inline constexpr std::int32_t kStartWidth = 1;
+inline constexpr std::int32_t kMaxSkew = 6;
+inline constexpr Price kSkewStep = 2;  // what one press of a button moves
 
 struct Params {
   Price start_price = 8740;
-  std::int32_t sigma = 10;          // move of the true value per step, in 1/256 tick
-  std::int32_t jumps = 9;
-  std::int32_t false_alerts = 3;    // one alert in four
-  std::int32_t trend = 68;          // chances out of 100 that a move goes the way of the last one
-  Price jump_min = 12;
-  Price jump_max = 18;
+  std::int32_t sigma = 8;          // move of the true value per step, in 1/256 tick
+  std::int32_t jumps = 5;
+  std::int32_t rushes = 6;          // bursts of ordinary customers, on both sides: good business
+  std::int32_t trend = 50;          // chances out of 100 that a move goes the way of the last one
+  Price jump_min = 19;
+  Price jump_max = 24;
   std::int32_t jump_steps = 25;
-  std::int32_t alert_steps = 90;
+  std::int32_t alert_steps = 255;
   std::int32_t maker_delay = 5;     // how late the other makers see the true value
   std::int32_t informed_lead = 10;  // how early the informed traders see it
-  std::int32_t informed_edge = 4;   // ticks they want before trading
-  std::int32_t informed_rate = 260; // chances out of 1000 per step
-  std::int32_t noise_rate = 154;
-  std::int32_t burst_rate = 560;
+  std::int32_t informed_edge = 6;   // ticks they want before trading
+  std::int32_t informed_rate = 484; // chances out of 1000 per step
+  std::int32_t noise_rate = 129;
+  std::int32_t burst_rate = 440;
+  std::int32_t burst_lean = 939;    // before a jump, chances out of 1000 that a trade goes its way
   std::int32_t refill = 3;          // book adjustments per step
-  std::int32_t player_lag = 80;     // the player's prices follow the market this late
+  std::int32_t player_lag = 35;     // the player's prices follow the market this late
   std::int32_t requote_steps = 6;  // pause after a fill
 };
 
@@ -71,6 +73,8 @@ class Game {
 
   // The only two things a player controls.
   void set_quotes(std::int32_t width_index, Price skew);
+  // A closed player has no order in the book: the lesson opens the shop later.
+  void set_open(bool open) { open_ = open; }
   void step();
   void run_to_end() { while (!done()) step(); }
 
@@ -93,7 +97,7 @@ class Game {
 
   // Hidden from the player; for the tests and the study only.
   [[nodiscard]] std::int32_t true_value(std::int32_t step) const { return value_[static_cast<std::size_t>(step)]; }
-  [[nodiscard]] const std::vector<std::int32_t>& alert_starts() const { return alerts_; }
+  [[nodiscard]] const std::vector<std::int32_t>& burst_starts() const { return starts_; }
 
  private:
   void draw_path();
@@ -114,8 +118,8 @@ class Game {
   std::uint64_t salt_;
   Book book_;
   std::vector<std::int32_t> value_;       // true value, 1/256 tick
-  std::vector<std::int8_t> burst_;        // -1, 0, +1 per step
-  std::vector<std::int32_t> alerts_;
+  std::vector<std::int8_t> burst_;        // per step: 0 calm, -1 or +1 before a jump, kRush
+  std::vector<std::int32_t> starts_;
   std::vector<std::int32_t> mid2_;
   std::vector<std::int64_t> equity_;
   std::vector<Tape> tape_;
@@ -131,6 +135,7 @@ class Game {
   std::int32_t bid_ready_ = kFirstQuote;
   std::int32_t ask_ready_ = kFirstQuote;
   Qty position_ = 0;
+  bool open_ = true;
   std::int64_t cash_ = 0;  // ticks times lots
   std::int64_t exit_cost_ = 0;
   std::uint64_t hash_ = 14695981039346656037ULL;

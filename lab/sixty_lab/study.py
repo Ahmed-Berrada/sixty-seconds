@@ -21,12 +21,6 @@ QUERIES = Path(__file__).resolve().parent.parent / "queries"
 Player = Callable[[int], tuple[int, ...]]
 
 
-def slow_habits() -> engine.Habits:
-    h = engine.Habits()
-    h.reaction, h.decide_every, h.lean = 55, 50, 2
-    return h
-
-
 def players() -> dict[str, Player]:
     fixed = {
         f"width {ticks}": (lambda seed, i=i: engine.play_fixed(i, seed))
@@ -37,7 +31,9 @@ def players() -> dict[str, Player]:
         "distant": lambda seed: engine.play_robot(1, seed),
         "balanced": lambda seed: engine.play_robot(2, seed),
         "attentive": lambda seed: engine.play_robot(3, seed),
-        "attentive, slow": lambda seed: engine.play_robot(3, seed, slow_habits()),
+        "reader": lambda seed: engine.play_robot(4, seed),
+        "apprentice": lambda seed: engine.play_robot(5, seed),
+        "masher": lambda seed: engine.play_robot(6, seed),
     }
     return robots | fixed
 
@@ -61,6 +57,10 @@ def summary(games: pd.DataFrame) -> pd.DataFrame:
     by = games.groupby("player", sort=False)
     out = by["total"].quantile([0.1, 0.5, 0.9]).unstack().set_axis(["p10", "median", "p90"], axis=1)
     out.insert(0, "wins %", by["total"].apply(lambda t: 100 * (t > 0).mean()))
+    # The rule of the game: end above zero and above the opponent, on the same market.
+    totals = games.pivot(index="seed", columns="player", values="total")
+    won = totals.gt(0) & totals.gt(totals["apprentice"], axis=0)
+    out.insert(1, "victory %", 100 * won.mean())
     for part in ["spread", "adverse", "inventory", "fills"]:
         out[part] = by[part].mean()
     return out.round(1)
@@ -70,7 +70,11 @@ def verdicts(table: pd.DataFrame) -> dict[str, bool]:
     return {
         "a still player loses at least 80 % of the time": table.loc["still", "wins %"] <= 20,
         "a player who stays very far earns nothing in the median": table.loc["distant", "median"] <= 0,
-        "an attentive player wins at least 60 % of the time": table.loc["attentive", "wins %"] >= 60,
+        "a player who reads the trades wins at least 60 % of the time": table.loc["reader", "wins %"] >= 60,
+        "the opponent shown during the game earns money in the median": table.loc["apprentice", "median"] > 0,
+        "stepping back at every burst is not enough": table.loc["attentive", "wins %"] <= 50,
+        "pressing at random beats the opponent at most one time in three": table.loc["masher", "victory %"]
+        <= 33.4,
     }
 
 

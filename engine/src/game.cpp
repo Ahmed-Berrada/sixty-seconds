@@ -9,6 +9,7 @@ constexpr std::int32_t kUnit = 256;
 constexpr Price kSpan = 2400;
 constexpr Price kDepth = 40;  // the makers fill this many ticks on each side
 constexpr std::int32_t kWarmup = 400;
+constexpr std::int8_t kRush = 2;
 
 constexpr Price floor_div(std::int32_t a, std::int32_t b) {
   return a >= 0 ? a / b : -((-a + b - 1) / b);
@@ -40,24 +41,25 @@ void Game::draw_path() {
   burst_.assign(n, 0);
   std::vector<std::int32_t> push(n, 0);
 
-  const std::int32_t alerts = p_.jumps + p_.false_alerts;
-  std::vector<std::uint8_t> real(static_cast<std::size_t>(alerts), 1);
-  for (std::int32_t i = 0; i < p_.false_alerts; ++i) real[static_cast<std::size_t>(i)] = 0;
-  for (std::int32_t i = alerts - 1; i > 0; --i)
+  const std::int32_t bursts = p_.jumps + p_.rushes;
+  std::vector<std::uint8_t> real(static_cast<std::size_t>(bursts), 1);
+  for (std::int32_t i = 0; i < p_.rushes; ++i) real[static_cast<std::size_t>(i)] = 0;
+  for (std::int32_t i = bursts - 1; i > 0; --i)
     std::swap(real[static_cast<std::size_t>(i)], real[static_cast<std::size_t>(path_rng_.below(i + 1))]);
 
   constexpr std::int32_t kFirst = 300;
-  const std::int32_t slot = (kSteps - kFirst - 200) / std::max(alerts, 1);
+  const std::int32_t slot = (kSteps - kFirst - 200) / std::max(bursts, 1);
   const std::int32_t room = std::max(1, slot - p_.alert_steps - p_.jump_steps - 100);
   std::int32_t last = path_rng_.below(2) == 0 ? -1 : 1;
-  for (std::int32_t i = 0; i < alerts; ++i) {
+  for (std::int32_t i = 0; i < bursts; ++i) {
     const std::int32_t start = kFirst + i * slot + path_rng_.below(room);
     const std::int32_t sign = path_rng_.below(100) < p_.trend ? last : -last;
     const std::int32_t size = p_.jump_min + path_rng_.below(p_.jump_max - p_.jump_min + 1);
-    alerts_.push_back(start);
+    starts_.push_back(start);
+    const bool jump = real[static_cast<std::size_t>(i)] != 0;
     for (std::int32_t k = 0; k < p_.alert_steps; ++k)
-      burst_[static_cast<std::size_t>(start + k)] = static_cast<std::int8_t>(sign);
-    if (real[static_cast<std::size_t>(i)] == 0) continue;
+      burst_[static_cast<std::size_t>(start + k)] = jump ? static_cast<std::int8_t>(sign) : kRush;
+    if (!jump) continue;
     last = sign;
     for (std::int32_t k = 0; k < p_.jump_steps; ++k)
       push[static_cast<std::size_t>(start + p_.alert_steps + k)] = sign * size * kUnit / p_.jump_steps;
@@ -129,8 +131,8 @@ void Game::move_player() {
   if (best_ask != kNoPrice) bid = std::min(bid, best_ask - 1);
   if (best_bid != kNoPrice) ask = std::max(ask, best_bid + 1);
 
-  const bool buy_room = position_ < kInventoryLimit;
-  const bool sell_room = position_ > -kInventoryLimit;
+  const bool buy_room = open_ && position_ < kInventoryLimit;
+  const bool sell_room = open_ && position_ > -kInventoryLimit;
   // Both old prices leave before a new one enters: a new buy placed above the
   // old sell would trade with it.
   if (want_bid_ != bid || !buy_room) book_.cancel(bid_id_);
@@ -161,8 +163,9 @@ void Game::trade_flow() {
 
   const std::int32_t burst = burst_[static_cast<std::size_t>(now_)];
   if (chance < (burst != 0 ? p_.burst_rate : p_.noise_rate)) {
-    // A burst leans towards the coming move, so it can be read.
-    const std::int32_t buy = burst == 0 ? 500 : (burst > 0 ? 800 : 200);
+    // Before a jump the trades lean towards it; a rush goes both ways. That is
+    // all the player has to tell them apart.
+    const std::int32_t buy = burst == 1 ? p_.burst_lean : burst == -1 ? 1000 - p_.burst_lean : 500;
     const Side side = coin < buy ? Side::Buy : Side::Sell;
     const Qty qty = burst != 0 ? 1 + dice % 2 : (dice < 45 ? 2 : dice < 75 ? 5 : dice < 92 ? 9 : 16);
     take(side, side == Side::Buy ? c + reach : c - reach, qty, Owner::Noise);

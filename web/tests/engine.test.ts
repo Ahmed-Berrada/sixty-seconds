@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, it } from 'vitest'
 import createEngine from '../src/engine/engine.js'
-import { Replay, STEPS, Session, WIDTHS, robotScore, type RawEngine } from '../src/game'
+import { Replay, STEPS, Session, WIDTHS, robotScore, RIVAL, type RawEngine } from '../src/game'
 
 let raw: RawEngine
 beforeAll(async () => {
@@ -13,7 +13,7 @@ it('replays a recorded game bit for bit, whatever the pace', () => {
   const live = new Session(raw, 42)
   let turn = 0
   while (!live.state().done) {
-    if (turn % 7 === 0) live.quotes(turn % WIDTHS.length, (turn % 25) - 12)
+    if (turn % 7 === 0) live.quotes(turn % WIDTHS.length, (turn % 13) - 6)
     live.step(5)
     turn++
   }
@@ -32,8 +32,9 @@ it('gives parts that make the total', () => {
   expect(spread + adverse + inventory).toBe(euros)
 })
 
-it('opens on a minute that is lost standing still and won with attention', () => {
+it('opens on a minute that is lost standing still and won by reading the crowd', () => {
   const seed = Number(/FIRST_SEED = (\d+)/.exec(readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'))?.[1])
   expect(robotScore(raw, seed, 'still')).toBeLessThan(-200)
-  expect(robotScore(raw, seed, 'attentive')).toBeGreaterThan(100)
+  expect(robotScore(raw, seed, RIVAL)).toBeGreaterThan(20)
+  expect(robotScore(raw, seed, 'reader')).toBeGreaterThan(robotScore(raw, seed, RIVAL))
 })
