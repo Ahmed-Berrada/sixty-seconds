@@ -11,8 +11,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/ibm-plex-sans": "^6.0.1",
-    "lightweight-charts": "^5.4.0"
+    "@fontsource-variable/ibm-plex-sans": "^6.0.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

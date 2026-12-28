@@ -1,11 +1,12 @@
 import { MAX_SKEW, SKEW_STEP, START_WIDTH, WIDTHS } from './game'
+import type { Key } from './lesson'
 
 // Every input ends up here as one step of width or of height.
 export class Controls {
   width = START_WIDTH
   skew = 0
   enabled = false
-  allow: ((dw: number, ds: number) => boolean) | null = null // the lesson asks for one button at a time
+  allow: ((key: Key) => boolean) | null = null // the lesson asks for one button at a time
   private readonly stops: (() => void)[] = []
 
   constructor(private readonly changed: (width: number, skew: number) => void) {}
@@ -13,9 +14,20 @@ export class Controls {
   reset(): void { this.width = START_WIDTH; this.skew = 0; this.releaseAll() }
 
   nudge(dw: number, ds: number): void {
-    if (!this.enabled || (this.allow && !this.allow(dw, ds))) return
+    if (!this.enabled) return
+    if (this.allow) {
+      if (dw && !this.allow(dw < 0 ? 'tighter' : 'wider')) dw = 0
+      if (ds && !this.allow(ds < 0 ? 'lower' : 'higher')) ds = 0
+      if (!dw && !ds) return
+    }
     this.width = Math.max(0, Math.min(WIDTHS.length - 1, this.width + dw))
     this.skew = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, this.skew + ds * SKEW_STEP))
+    this.changed(this.width, this.skew)
+  }
+
+  centre(): void {
+    if (!this.enabled || this.allow) return
+    this.skew = 0
     this.changed(this.width, this.skew)
   }
 
@@ -43,8 +55,10 @@ export class Controls {
   keys(target: Window): void {
     const map: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }
     target.addEventListener('keydown', (e) => {
+      if (!this.enabled || e.altKey || e.ctrlKey || e.metaKey) return
+      if (e.key === '0') { this.centre(); return }
       const move = map[e.key]
-      if (!move || !this.enabled || e.altKey || e.ctrlKey || e.metaKey) return
+      if (!move) return
       e.preventDefault()
       this.nudge(...move)
     })

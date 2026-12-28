@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Soixante secondes, tenir un marché</title>
-    <meta name="description" content="Un jeu d’une minute : achète un peu moins cher, vends un peu plus cher, et fais mieux que le robot." />
+    <meta name="description" content="Un jeu d’une minute : achète un peu moins cher, vends un peu plus cher, et bats le robot." />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:title" content="Soixante secondes / Sixty Seconds" />
     <meta property="og:description" content="Tenir un marché pendant une minute. Make a market for one minute." />
@@ -14,33 +14,47 @@
   <body data-screen="home">
     <main id="home" class="screen">
       <header class="top">
-        <span class="brand" data-t="brand"></span>
+        <a class="back" data-site data-t="back"></a>
         <button class="quiet" data-lang-toggle data-t="language"></button>
       </header>
       <section class="hero">
         <div class="pitch">
           <h1 data-t="headline"></h1>
           <p class="lead" data-t="intro"></p>
-          <button id="play" class="main" data-t="play"></button>
-          <p class="small" data-t="simulated"></p>
+          <p data-t="behind"></p>
+          <div class="actions">
+            <button id="play" class="main" data-t="play"></button>
+            <a class="second" href="#hood" data-t="noPlay"></a>
+          </div>
+          <p class="small"><span data-t="author"></span> <span data-t="simulated"></span></p>
         </div>
         <figure>
           <canvas id="fractal" role="img"></canvas>
           <figcaption class="small" data-t="fractal"></figcaption>
         </figure>
       </section>
-      <section class="how">
+      <section class="how" id="hood">
         <h2 data-t="howTitle"></h2>
+        <p class="lead" data-t="howLead"></p>
+        <div class="proof">
+          <div>
+            <h3 data-t="proofTitle"></h3>
+            <p data-t="proof"></p>
+            <button id="verify" class="main" data-t="verify"></button>
+            <p id="verify-out" aria-live="polite"></p>
+          </div>
+          <canvas id="cells" role="img"></canvas>
+        </div>
         <div class="columns">
           <div><h3 data-t="how1Title"></h3><p data-t="how1"></p></div>
           <div><h3 data-t="how2Title"></h3><p data-t="how2"></p></div>
           <div><h3 data-t="how3Title"></h3><p data-t="how3"></p></div>
         </div>
+        <p class="links"><a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a> <a data-site="work" data-t="otherWork"></a> <a data-site="contact" data-t="contact"></a></p>
       </section>
       <footer class="small">
         <span data-t="agents"></span>
-        <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
-        <span><a href="https://www.tradingview.com/" data-t="chartBy"></a> (<a href="./licences.txt" data-t="licence"></a>)</span>
+        <a href="./licences.txt" data-t="licence"></a>
       </footer>
     </main>
 
@@ -50,7 +64,7 @@
         <div><span class="label" data-t="gain"></span><strong id="gain"></strong></div>
         <div class="rival"><span class="label" data-t="theRobot"></span><strong id="rival"></strong></div>
         <div class="end"><span class="label" data-t="time"></span><strong id="time"></strong></div>
-        <div class="stock"><span class="label" id="stock-text"></span><div id="stock"><i></i></div></div>
+        <div class="stock"><span class="label" id="stock-text"></span><div id="stock"><i></i></div><button id="hold" class="quiet small" data-t="hold"></button></div>
       </div>
       <ul class="legend">
         <li class="price" data-t="legendPrice"></li>
@@ -58,7 +72,7 @@
         <li class="trades" data-t="legendTrades"></li>
       </ul>
       <div id="lesson" role="group" aria-labelledby="lesson-count" hidden>
-        <div class="row"><span id="lesson-count" class="label"></span><button id="lesson-skip" class="quiet small" data-t="lessonSkip"></button></div>
+        <div class="row"><span id="lesson-count" class="label"></span><button id="lesson-home" class="quiet small" data-t="quit"></button><button id="lesson-skip" class="quiet small" data-t="lessonSkip"></button></div>
         <p id="lesson-text" aria-live="polite"></p>
         <div class="row"><p id="lesson-press"></p><button id="lesson-next" class="main"></button></div>
       </div>
@@ -72,33 +86,35 @@
             <li data-t="brief2"></li>
             <li data-t="brief3"></li>
           </ol>
-          <p class="small" data-t="briefRobot"></p>
           <div class="row">
             <button id="start" class="main" data-t="start"></button>
             <button id="lesson-again" class="quiet" data-t="lessonAgain"></button>
+            <button id="brief-home" class="quiet" data-t="quit"></button>
           </div>
-          <p class="small"><span class="touch" data-t="briefTouch"></span><span class="mouse" data-t="briefKeys"></span> <span data-t="speed"></span></p>
+          <p class="small"><span class="touch" data-t="briefTouch"></span><span class="mouse" data-t="briefKeys"></span></p>
         </div>
         <div id="pause" class="sheet" role="dialog" aria-labelledby="pause-title" hidden>
           <h2 id="pause-title" data-t="paused"></h2>
-          <button id="resume" class="main" data-t="resume"></button>
-          <button id="quit" class="quiet" data-t="quit"></button>
+          <div class="row">
+            <button id="resume" class="main" data-t="resume"></button>
+            <button id="quit" class="quiet" data-t="quit"></button>
+            <a class="back" data-site data-t="back"></a>
+          </div>
         </div>
       </div>
       <div class="pad">
-        <div role="group" aria-labelledby="gap"><p id="gap" class="label"></p>
+        <div role="group" data-label="gap"><p class="label"><span data-t="gap"></span><span id="gap" class="gauge" role="img"></span></p>
           <button id="wider"><b data-t="wider"></b><small data-t="widerHelp"></small></button>
           <button id="tighter"><b data-t="tighter"></b><small data-t="tighterHelp"></small></button></div>
-        <div role="group" aria-labelledby="level"><p id="level" class="label"></p>
+        <div role="group" data-label="shift"><p class="label"><span id="shift" data-t="shift"></span><span id="level" class="gauge" role="img"></span><button id="centre" data-t="centre"></button></p>
           <button id="higher"><b data-t="higher"></b><small data-t="higherHelp"></small></button>
           <button id="lower"><b data-t="lower"></b><small data-t="lowerHelp"></small></button></div>
       </div>
-      <p class="credit small"><a href="https://www.tradingview.com/" target="_blank" rel="noopener" data-t="chartBy"></a></p>
     </main>
 
     <main id="end" class="screen">
       <header class="top">
-        <button class="brand quiet" id="home-link" data-t="brand"></button>
+        <a class="back" data-site data-t="back"></a>
         <button class="quiet" data-lang-toggle data-t="language"></button>
       </header>
       <section class="verdict">
@@ -106,35 +122,47 @@
         <p id="duel" class="lead"></p>
         <p id="why"></p>
         <div class="actions">
-          <button id="again" class="main" data-t="same"></button>
-          <button id="fresh" class="second" data-t="fresh"></button>
+          <button id="fresh" class="main" data-t="fresh"></button>
+          <button id="again" class="second" data-t="same"></button>
           <button id="share" class="second" data-t="share"></button>
         </div>
+        <button id="lesson-end" class="quiet small" data-t="lessonAgain"></button>
         <p id="share-out" class="small" aria-live="polite"></p>
       </section>
       <section class="curve">
         <h2 data-t="curveTitle"></h2>
         <svg id="curve" role="img"></svg>
-        <p class="small"><span class="key you" data-t="gain"></span><span class="key robot" data-t="theRobot"></span><span id="zone" data-t="curveZone"></span></p>
+        <p class="small"><span class="key you" data-t="gain"></span><span class="key robot" data-t="theRobot"></span></p>
       </section>
-      <section class="worst">
-        <h2 data-t="replayTitle"></h2>
-        <p id="worst-cost"></p>
-        <div id="replay" role="group"></div>
-        <ol id="story"></ol>
-        <div id="lessons"></div>
-      </section>
-      <section class="side">
-        <h2 data-t="partsTitle"></h2>
-        <div class="parts" id="parts"></div>
-        <h2 data-t="board"></h2>
-        <ol id="board"></ol>
+      <section class="more">
+        <details id="worst">
+          <summary><span data-t="replayTitle"></span> <b id="worst-cost"></b></summary>
+          <div id="replay" role="group"></div>
+          <ol id="story"></ol>
+          <div id="lessons"></div>
+        </details>
+        <details>
+          <summary data-t="partsTitle"></summary>
+          <div class="parts" id="parts"></div>
+        </details>
+        <details>
+          <summary data-t="board"></summary>
+          <ol id="board"></ol>
+        </details>
+        <details id="tech">
+          <summary data-t="againTitle"></summary>
+          <p data-t="againText"></p>
+          <button id="rerun" class="second" data-t="rerun"></button>
+          <ul id="rerun-out" aria-live="polite"></ul>
+          <p class="small"><span data-t="fingerprint"></span> <code id="print"></code></p>
+        </details>
       </section>
       <footer class="small">
-        <span data-t="simulated"></span>
-        <span><span data-t="fingerprint"></span> <code id="print"></code></span>
+        <span><span data-t="author"></span> <span data-t="simulated"></span></span>
+        <a data-site data-t="back"></a>
+        <a data-site="work" data-t="otherWork"></a>
         <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
-        <span><a href="https://www.tradingview.com/" data-t="chartBy"></a></span>
+        <a data-site="contact" data-t="contact"></a>
       </footer>
     </main>
     <noscript>Ce jeu a besoin de JavaScript. This game needs JavaScript.</noscript>

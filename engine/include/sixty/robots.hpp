@@ -16,6 +16,7 @@ enum class RobotKind : std::int32_t {
   Reader,     // steps back only when the burst goes one way; quick fingers
   Apprentice, // the same with a person's reflexes: the opponent shown during the game
   Masher,     // presses the buttons at random: must not win
+  Chaser,     // runs with the crowd to hold its stock through the jump: must not pay
   Count
 };
 
@@ -32,6 +33,8 @@ struct Habits {
 };
 
 [[nodiscard]] Habits usual_habits(RobotKind kind);
+// Someone new to the game: almost a second to notice, a third of a second per press.
+[[nodiscard]] Habits slow_habits();
 
 class Robot {
  public:
@@ -56,6 +59,7 @@ class Robot {
   std::size_t next_ = 0;            // first trade not seen yet
   std::vector<Hit> hits_;  // one per step on which a trade was seen
   Rng rng_;
+  Price chase_ = 0;                 // which way the crowd it follows was going
   std::int32_t goal_width_ = kStartWidth;
   Price goal_skew_ = 0;
 };

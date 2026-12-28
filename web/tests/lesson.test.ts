@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, expect, it } from 'vitest'
 import createEngine from '../src/engine/engine.js'
 import { POINT } from '../src/point'
-import { SKEW_STEP, START_WIDTH, STEPS, STEP_MS, Session, type RawEngine } from '../src/game'
+import { SKEW_STEP, START_WIDTH, STEPS, STEP_MS, Session, cleared, type RawEngine } from '../src/game'
 import { TEXTS } from '../src/i18n'
 import { LESSON_STEPS, Lesson } from '../src/lesson'
 import { tell } from '../src/story'
@@ -15,7 +15,8 @@ beforeAll(async () => {
 })
 
 // Does what each card asks, one press at a time.
-function follow(seed: number): { texts: string[]; seconds: number[]; mids: number[]; stocks: number[]; euros: number[] } {
+function follow(seed: number): { texts: string[]; seconds: number[]; mids: number[]; stocks: number[]; euros: number[]; moved: number; lateFills: number } {
+  let lateFills = 0 // trades after the card that says to step away
   const session = new Session(raw, seed)
   const lesson = new Lesson(String)
   const texts: string[] = []
@@ -25,9 +26,16 @@ function follow(seed: number): { texts: string[]; seconds: number[]; mids: numbe
   const euros: number[] = []
   session.open(false)
   let [width, skew] = [START_WIDTH, 0]
-  while (!session.state().done) {
+  const advance = () => {
+    const before = session.state().position
     session.step(POINT)
-    if (!lesson.watch(session.state(), session.trades())) continue
+    if (cleared(before, session.state().position, skew)) { skew = 0; session.quotes(width, 0) }
+  }
+  while (!session.state().done) {
+    advance()
+    const trades = session.trades()
+    if (texts.length === 4) lateFills += trades.filter((t) => t.mine).length
+    if (!lesson.watch(session.state(), trades)) continue
     const card = lesson.card(TEXTS.fr)
     texts.push(card.text)
     mids.push(session.state().mid)
@@ -39,30 +47,33 @@ function follow(seed: number): { texts: string[]; seconds: number[]; mids: numbe
       width += card.key === 'wider' ? 1 : card.key === 'tighter' ? -1 : 0
       skew += card.key === 'higher' ? SKEW_STEP : card.key === 'lower' ? -SKEW_STEP : 0
       session.quotes(width, skew)
-      session.step(POINT)
+      advance()
       lesson.observe(session.state(), session.trades())
     }
     lesson.next()
     session.open(lesson.open)
   }
   session.free()
-  return { texts, seconds, mids, stocks, euros }
+  const moved = Math.abs((mids[4] ?? 0) - (mids[3] ?? 0))
+  return { texts, seconds, mids, stocks, euros, moved, lateFills }
 }
 
-it('shows every idea of the lesson, in under 25 seconds of market', () => {
-  const { texts, seconds, mids, stocks, euros } = follow(constant('LESSON_SEED'))
-  expect(texts).toHaveLength(LESSON_STEPS + 1)
+it('shows every idea of the lesson, in under 16 seconds of market', () => {
+  const { texts, seconds, mids, stocks, euros, moved, lateFills } = follow(constant('LESSON_SEED'))
+  expect(texts).toHaveLength(LESSON_STEPS)
   expect(texts.every(Boolean)).toBe(true)
-  expect(texts.at(-1)).toBe(TEXTS.fr.lesson11)
-  expect(seconds.at(-1)).toBeLessThan(25)
+  expect(texts.at(-1)).toMatch(/centimes/)
+  expect(seconds.at(-1)).toBeLessThan(16)
   // Closed at first, no jump before the card about jumps, a stock that really
-  // empties, time to see the crowd, and a player who obeys ends up ahead.
-  expect(Math.max(...mids.slice(0, 9)) - Math.min(...mids.slice(0, 9))).toBeLessThan(8)
-  expect(stocks.slice(0, 2)).toEqual([0, 0])
-  expect(stocks[7]).toBeLessThanOrEqual(1)
-  expect((seconds[9] ?? 0) - (seconds[8] ?? 0)).toBeGreaterThan(0.8)
-  expect((euros[8] ?? 0) - (euros[9] ?? 0)).toBeLessThan(15)
-  expect(euros.at(-1)).toBeGreaterThan(20)
+  // empties, and a player who obeys ends up ahead.
+  expect(Math.max(...mids.slice(0, 4)) - Math.min(...mids.slice(0, 4))).toBeLessThan(10)
+  expect(stocks[0]).toBe(0)
+  expect(stocks[2]).toBeGreaterThanOrEqual(3)
+  expect(stocks[3]).toBeLessThanOrEqual(2)
+  expect((euros[3] ?? 0) - (euros[4] ?? 0)).toBeLessThan(5)
+  expect(moved).toBeGreaterThan(15)
+  expect(lateFills).toBeLessThanOrEqual(1)
+  expect(euros.at(-1)).toBeGreaterThan(10)
 })
 
 it('explains the worst moment with figures that hold together', () => {
@@ -79,4 +90,12 @@ it('explains the worst moment with figures that hold together', () => {
     if (story.sign) expect(Math.sign(story.sign.buys - story.sign.sells)).toBe(Math.sign(story.move))
     if (story.wider !== null) expect(story.wider).toBeGreaterThan(story.cost)
   }
+})
+
+it('brings the prices back once the stock they were clearing is gone', () => {
+  expect(cleared(3, 0, -4)).toBe(true)
+  expect(cleared(-2, 1, 6)).toBe(true)
+  expect(cleared(3, 1, -4)).toBe(false) // not empty yet
+  expect(cleared(0, -1, -4)).toBe(false) // the player chose to lean from nothing
+  expect(cleared(3, 0, 4)).toBe(false) // was not clearing
 })

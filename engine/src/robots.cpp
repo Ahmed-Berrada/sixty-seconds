@@ -11,12 +11,21 @@ constexpr std::int32_t kRead = 40;
 
 Habits usual_habits(RobotKind kind) {
   Habits h;
-  if (kind == RobotKind::Reader) {  // quick, still one button at a time
+  if (kind == RobotKind::Reader || kind == RobotKind::Chaser) {  // quick, still one button at a time
     h.reaction = 40;
     h.decide_every = 15;
     h.press_every = 6;
   }
   if (kind == RobotKind::Masher) h.press_every = 0;  // it presses by itself, twice a second or more
+  return h;
+}
+
+Habits slow_habits() {
+  Habits h;
+  h.reaction = 90;
+  h.decide_every = 40;
+  h.press_every = 30;
+  h.wide = 3;
   return h;
 }
 
@@ -81,6 +90,14 @@ void Robot::act(Game& game) {
     case RobotKind::Apprentice:
       if (burst(seen) && direction(seen) != 0) wide_until_ = game.now() + h_.stay_wide;
       if (game.now() < wide_until_) aim(game, h_.wide, 0);
+      else aim(game, h_.calm_width, -known_position(game) / h_.lean);
+      break;
+    case RobotKind::Chaser:
+      if (burst(seen) && direction(seen) != 0) {
+        chase_ = direction(seen);
+        wide_until_ = game.now() + h_.stay_wide;
+      }
+      if (game.now() < wide_until_) aim(game, 0, chase_ * kMaxSkew);
       else aim(game, h_.calm_width, -known_position(game) / h_.lean);
       break;
     case RobotKind::Masher: {

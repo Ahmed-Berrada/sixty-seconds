@@ -16,6 +16,7 @@ export interface Story {
   picked: { count: number; price: number; side: 1 | -1 } | null // trades on the wrong side of the move
   sign: (Crowd & { step: number }) | null // a one-way crowd just before
   wider: number | null // the same seconds with the prices moved away at the sign
+  ahead: number // steps between the sign and the moment the price starts to go
   marks: { stock: Mark; picked: Mark | null; end: Mark }
 }
 
@@ -71,10 +72,14 @@ export function tell(raw: RawEngine, seed: number, moves: readonly Move[], state
     other.session.free()
     if (result >= cost + 15) wider = result
   }
+  // The loss begins when the price first leaves where it was.
+  let falls = start
+  while (falls < end && Math.abs((at(falls)?.mid ?? a.mid) - a.mid) < 4) falls += POINT
   return {
     from: Math.max(0, Math.min(start, sign?.step ?? start) - 120),
     until: Math.min(STEPS - POINT, end + 40),
     cost, move, picked, sign, wider,
+    ahead: sign ? Math.max(0, falls - sign.step) : 0,
     stock: a.position,
     stockCost: a.position * move,
     marks: {

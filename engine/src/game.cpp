@@ -123,8 +123,10 @@ void Game::move_player() {
   for (std::int32_t k = -kSmooth; k <= kSmooth; ++k) sum += mid2_at(std::max(0, now_ - p_.player_lag + k));
   const std::int32_t ref = floor_div(sum + kSmooth, 2 * kSmooth + 1);
   const Price w = kWidths[static_cast<std::size_t>(width_)];
-  Price bid = floor_div(ref, 2) + skew_ - w;
-  Price ask = floor_div(ref + 1, 2) + skew_ + w;
+  // A dealer never pays more than the market, nor sells for less. Without this,
+  // buying at any price ahead of a jump beat every other plan.
+  Price bid = floor_div(ref, 2) + std::min(skew_ - w, -1);
+  Price ask = floor_div(ref + 1, 2) + std::max(skew_ + w, 1);
   // The player's prices wait in the book: they never cross it.
   const Price best_ask = book_.best_without(Side::Sell, Owner::Player);
   const Price best_bid = book_.best_without(Side::Buy, Owner::Player);
@@ -163,7 +165,7 @@ void Game::trade_flow() {
 
   const std::int32_t burst = burst_[static_cast<std::size_t>(now_)];
   if (chance < (burst != 0 ? p_.burst_rate : p_.noise_rate)) {
-    // Before a jump the trades lean towards it; a rush goes both ways. That is
+    // Before a jump the trades lean to one side; a rush goes both ways. That is
     // all the player has to tell them apart.
     const std::int32_t buy = burst == 1 ? p_.burst_lean : burst == -1 ? 1000 - p_.burst_lean : 500;
     const Side side = coin < buy ? Side::Buy : Side::Sell;

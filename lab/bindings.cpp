@@ -30,6 +30,9 @@ NB_MODULE(_engine, m) {
     return row(play(static_cast<RobotKind>(kind), seed));
   }, nb::arg("kind"), nb::arg("seed"), nb::call_guard<nb::gil_scoped_release>());
 
+  m.def("play_slow", [](std::uint64_t seed) { return row(play(RobotKind::Apprentice, seed, {}, slow_habits())); },
+        nb::arg("seed"), nb::call_guard<nb::gil_scoped_release>());
+
   m.def("play_fixed", [](int width, std::uint64_t seed) {
     Game g(seed);
     g.set_quotes(width, 0);

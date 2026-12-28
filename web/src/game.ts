@@ -92,6 +92,12 @@ export class Session {
   free(): void { this.raw._session_free(this.ptr) }
 }
 
+// Prices shifted to clear a stock have done their job once it is empty. Left
+// there, they would build the opposite one before anyone notices.
+export function cleared(before: number, after: number, skew: number): boolean {
+  return before !== 0 && skew !== 0 && Math.sign(skew) === -Math.sign(before) && before * after <= 0
+}
+
 // Feeds a recorded game back into a session, up to `until`.
 export class Replay {
   private next = 0

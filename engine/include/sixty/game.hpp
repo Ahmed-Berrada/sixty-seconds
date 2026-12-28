@@ -9,7 +9,7 @@
 namespace sixty {
 
 // Bump when a rule or a number below changes: a challenge link carries it.
-inline constexpr std::int32_t kRulesVersion = 2;
+inline constexpr std::int32_t kRulesVersion = 3;
 
 inline constexpr std::int32_t kSteps = 6000;  // one step = 10 ms of play
 inline constexpr std::int32_t kInventoryLimit = 5;
@@ -25,24 +25,24 @@ inline constexpr Price kSkewStep = 2;  // what one press of a button moves
 
 struct Params {
   Price start_price = 8740;
-  std::int32_t sigma = 8;          // move of the true value per step, in 1/256 tick
-  std::int32_t jumps = 5;
-  std::int32_t rushes = 6;          // bursts of ordinary customers, on both sides: good business
-  std::int32_t trend = 50;          // chances out of 100 that a move goes the way of the last one
-  Price jump_min = 19;
-  Price jump_max = 24;
+  std::int32_t sigma = 7;          // move of the true value per step, in 1/256 tick
+  std::int32_t jumps = 7;
+  std::int32_t rushes = 5;          // bursts of ordinary customers, on both sides: good business
+  std::int32_t trend = 39;          // chances out of 100 that a move goes the way of the last one
+  Price jump_min = 14;
+  Price jump_max = 21;
   std::int32_t jump_steps = 25;
-  std::int32_t alert_steps = 255;
+  std::int32_t alert_steps = 283;
   std::int32_t maker_delay = 5;     // how late the other makers see the true value
   std::int32_t informed_lead = 10;  // how early the informed traders see it
-  std::int32_t informed_edge = 6;   // ticks they want before trading
-  std::int32_t informed_rate = 484; // chances out of 1000 per step
-  std::int32_t noise_rate = 129;
-  std::int32_t burst_rate = 440;
-  std::int32_t burst_lean = 939;    // before a jump, chances out of 1000 that a trade goes its way
+  std::int32_t informed_edge = 3;   // ticks they want before trading
+  std::int32_t informed_rate = 580; // chances out of 1000 per step
+  std::int32_t noise_rate = 142;
+  std::int32_t burst_rate = 628;
+  std::int32_t burst_lean = 1000;    // before a jump, chances out of 1000 that a trade goes its way
   std::int32_t refill = 3;          // book adjustments per step
-  std::int32_t player_lag = 35;     // the player's prices follow the market this late
-  std::int32_t requote_steps = 6;  // pause after a fill
+  std::int32_t player_lag = 26;     // the player's prices follow the market this late
+  std::int32_t requote_steps = 20;  // pause after a fill
 };
 
 struct Fill {

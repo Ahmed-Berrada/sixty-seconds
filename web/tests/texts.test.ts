@@ -14,7 +14,7 @@ describe('texts', () => {
   })
   it('writes amounts the local way', () => {
     expect(money('fr', 48.4)).toMatch(/^\+48\s€$/)
-    expect(money('en', -1200)).toBe('-€1,200')
+    expect(money('en', -1200)).toBe('−€1,200')
     expect(price('fr', 8740)).toBe('87,40')
   })
 })

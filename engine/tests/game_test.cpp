@@ -62,7 +62,7 @@ TEST(Game, ThePlayerNeverTakesTheirOwnPrice) {
     while (!g.done()) {
       fidget(g, rng);
       const auto fills = g.fills().size();
-      const bool quiet = g.now() > kFirstQuote && (fills == 0 || g.fills().back().step + 20 < g.now());
+      const bool quiet = g.now() > kFirstQuote && (fills == 0 || g.fills().back().step + Params{}.requote_steps + 6 < g.now());
       g.step();
       if (g.done() || !quiet || g.fills().size() != fills || std::abs(g.position()) == kInventoryLimit) continue;
       ASSERT_EQ(g.book().volume_at(Side::Buy, g.player_bid(), Owner::Player), 1) << seed << " " << g.now();
@@ -81,6 +81,23 @@ TEST(Game, ThePlayerCannotChangeTheMinute) {
   const Game b = play(RobotKind::Attentive, 11);
   for (int s = 0; s <= kSteps; ++s) ASSERT_EQ(a.true_value(s), b.true_value(s));
   EXPECT_EQ(a.burst_starts(), b.burst_starts());
+}
+
+// Buying above the market just before a jump used to beat every other plan.
+TEST(Game, ThePlayerNeverPaysMoreThanTheMarket) {
+  for (std::uint64_t seed = 1; seed <= 20; ++seed)
+    for (const RobotKind kind : {RobotKind::Chaser, RobotKind::Masher}) {
+      Game g(seed);
+      Robot robot(kind, usual_habits(kind), seed);
+      while (!g.done()) {
+        robot.act(g);
+        g.step();
+        std::int32_t sum = 0;
+        for (std::int32_t k = -25; k <= 25; ++k) sum += g.mid2_at(std::max(0, g.now() - 1 - Params{}.player_lag + k));
+        ASSERT_LE(102 * g.player_bid(), sum + 51);
+        ASSERT_GE(102 * g.player_ask(), sum - 51);
+      }
+    }
 }
 
 // The one thing the player reads: before a jump the trades lean its way, in a

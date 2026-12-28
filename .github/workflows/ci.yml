@@ -74,8 +74,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: 'fingerprint-*', merge-multiple: true }
+      - uses: actions/checkout@v4
+        with: { path: repo }
       - run: |
-          test "$(ls fingerprint-*.txt | wc -l)" = 4
+          cp repo/web/public/fingerprints.txt fingerprint-page.txt
+          test "$(ls fingerprint-*.txt | wc -l)" = 5
           for f in fingerprint-*.txt; do cmp fingerprint-gcc.txt "$f"; done
 
   publish:

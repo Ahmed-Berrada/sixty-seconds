@@ -7,18 +7,19 @@ import { MarketChart, type ChartLabels } from './chart'
 import { Controls } from './controls'
 import { drawFractal } from './fractal'
 import { drawCurve } from './curve'
-import { LIMIT, RIVAL, ROBOTS, Replay, STEPS, STEP_MS, Session, WIDTHS, robotScore, type Move, type RawEngine, type State } from './game'
+import { LIMIT, MAX_SKEW, RIVAL, ROBOTS, Replay, STEPS, STEP_MS, SKEW_STEP, Session, WIDTHS, cleared, robotScore, type Move, type RawEngine, type State } from './game'
 import { TEXTS, money, pickLang, price, type Lang, type Text } from './i18n'
-import { LESSON_STEPS, Lesson } from './lesson'
+import { LESSON_STEPS, Lesson, type Key } from './lesson'
 import { challengeUrl, readChallenge, type Challenge } from './link'
 import { POINT } from './point'
+import { showProof } from './proof'
 import { tell } from './story'
 
 // A real jump comes early in this minute, it ruins a player who does not move
 // and rewards one who does: a fair first lesson.
-const FIRST_SEED = 263
+const FIRST_SEED = 804
 // A market that shows, in the right order and quickly, what the lesson explains.
-const LESSON_SEED = 2828
+const LESSON_SEED = 5541
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id)
@@ -37,12 +38,15 @@ let lang: Lang = pickLang(store.get('lang'), navigator.languages)
 let t: Text = TEXTS[lang]
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
-const labels = (s?: State): ChartLabels => ({
-  bid: s ? `${t.chipBuy} ${price(lang, s.bid)}` : '',
-  ask: s ? `${t.chipSell} ${price(lang, s.ask)}` : '',
-  buyers: t.crowdBuy, sellers: t.crowdSell,
+const labels = (): ChartLabels => ({
+  buy: t.chipBuy, sell: t.chipSell, market: t.chipMarket, full: t.chipFull,
+  crowdBuy: t.crowdBuy, crowdSell: t.crowdSell,
+  jump: (cents, euros) => t.jump(cents, euros === null ? null : money(lang, euros)),
   price: (ticks) => price(lang, ticks),
+  euros: (value) => money(lang, value),
 })
+// The portfolio, in the language of the page.
+const SITE = { fr: 'https://www.ahmedberrada.com/fr', en: 'https://www.ahmedberrada.com/' }
 
 function show(screen: Screen): void {
   document.body.dataset.screen = screen
@@ -68,11 +72,13 @@ async function boot(): Promise<void> {
   let theirs: number[] = []
   let lesson: Lesson | null = null
   let unlock = 0
+  let sayProof: (() => void) | null = null
 
   const controls = new Controls((w, s) => {
     session?.quotes(w, s)
     settings()
-    if (lesson && !running) pressed(w, s)
+    if (lesson && !running) pressed()
+    else if (!running) chart?.show()
   })
   controls.keys(window)
   controls.surface($('chart'))
@@ -80,6 +86,7 @@ async function boot(): Promise<void> {
   controls.button($('wider'), 1, 0)
   controls.button($('lower'), 0, -1)
   controls.button($('higher'), 0, 1)
+  $('centre').addEventListener('click', () => controls.centre())
 
   const freshSeed = () => {
     const [n = 1] = crypto.getRandomValues(new Uint32Array(1))
@@ -101,11 +108,25 @@ async function boot(): Promise<void> {
     const text = $('stock-text')
     text.textContent = s.position === 0 ? t.stockNone : s.position > 0 ? t.stockLong(shares, full) : t.stockShort(shares, full)
     text.classList.toggle('full', full)
+    $('time').classList.toggle('down', !lesson && STEPS - s.now <= 1000)
   }
 
+  // Both settings as a row of dots: what stays pressed must be seen.
+  function gauge(el: HTMLElement, lit: number, count: number, middle: boolean, text: string): void {
+    el.setAttribute('aria-label', text)
+    el.replaceChildren(...Array.from({ length: count }, (_, i) => {
+      const dot = document.createElement('i')
+      dot.classList.toggle('on', middle ? i === lit : i <= lit)
+      dot.classList.toggle('zero', middle && i === (count - 1) / 2)
+      return dot
+    }))
+  }
   function settings(): void {
-    $('gap').textContent = t.gapTitle(2 * (WIDTHS[controls.width] ?? 0))
-    $('level').textContent = t.levelTitle(controls.skew)
+    gauge($('gap'), controls.width, WIDTHS.length, false, t.gapAlt(controls.width + 1, WIDTHS.length))
+    const sides = MAX_SKEW / SKEW_STEP
+    gauge($('level'), sides + controls.skew / SKEW_STEP, 2 * sides + 1, true, t.shiftAlt(controls.skew))
+    $('centre').hidden = controls.skew === 0
+    $('shift').hidden = controls.skew !== 0
   }
 
   function prepare(next: number, brief: boolean, teach = false): void {
@@ -121,18 +142,17 @@ async function boot(): Promise<void> {
     lesson = teach ? new Lesson((p) => price(lang, p)) : null
     document.body.toggleAttribute('data-lesson', teach)
     ask(null)
-    if (teach) { $('lesson-count').textContent = t.lessonCount(1, LESSON_STEPS); $('lesson-text').textContent = t.lesson1; $('lesson-skip').style.visibility = ''; session.open(false) }
+    if (teach) { $('lesson-count').textContent = t.lessonCount(1, LESSON_STEPS); $('lesson-text').textContent = ''; $('lesson-skip').style.visibility = ''; session.open(false) }
     show('game')
     chart ??= new MarketChart($('chart'), labels())
     chart.clear()
-    chart.you = !teach
     controls.reset()
     settings()
     controls.enabled = false
     advance()
     const s = session.state()
-    chart.setLabels(labels(s))
     chart.push(session, s)
+    chart.show()
     figures(s)
     $('pause').hidden = true
     $('brief').hidden = !brief
@@ -148,7 +168,13 @@ async function boot(): Promise<void> {
   }
 
   function advance(): void {
+    const before = session?.state().position ?? 0
     session?.step(POINT)
+    if (cleared(before, session?.state().position ?? 0, controls.skew)) {
+      controls.skew = 0
+      session?.quotes(controls.width, 0)
+      settings()
+    }
     rival?.step(POINT)
     mine.push(session?.state().euros ?? 0)
     theirs.push(rival?.state().euros ?? 0)
@@ -158,6 +184,7 @@ async function boot(): Promise<void> {
   function ask(shown: Lesson | null): void {
     // The card keeps its place and its text while the market runs.
     $('lesson').hidden = !lesson
+    document.body.toggleAttribute('data-stock', lesson?.stockShown ?? true)
     const pad = [...document.querySelectorAll<HTMLButtonElement>('.pad button')]
     const next = $<HTMLButtonElement>('lesson-next')
     for (const b of pad) { b.classList.remove('wanted'); b.disabled = lesson !== null }
@@ -175,7 +202,7 @@ async function boot(): Promise<void> {
       button.classList.add('wanted')
       button.disabled = false
       $('lesson-press').textContent = t.lessonPress(t[card.key])
-      controls.allow = (dw, ds) => shown.allows(dw, ds)
+      controls.allow = (key: Key) => shown.allows(key)
       button.focus({ preventScroll: true })
     } else {
       // A double tap on the previous card must not dismiss this one unread.
@@ -192,20 +219,20 @@ async function boot(): Promise<void> {
     running = false
     controls.releaseAll()
     controls.enabled = lesson?.card(t).key != null
-    if (chart && lesson) chart.you = lesson.quotesShown
     chart?.show()
     ask(lesson)
   }
 
   // Each press moves the market a little, so that the new prices are seen.
-  function pressed(width: number, skew: number): void {
+  function pressed(): void {
     if (!lesson || !session || !chart) return
     advance()
     const s = session.state()
-    chart.setLabels(labels(s))
     lesson.observe(s, chart.push(session, s))
+    chart.show()
     figures(s)
-    if (lesson.satisfied(width, skew)) goOn()
+    if (lesson.satisfied(controls.width, controls.skew)) goOn()
+    else if (lesson.card(t).key) $('lesson-press').textContent = t.lessonMore
   }
 
   function goOn(): void {
@@ -252,7 +279,6 @@ async function boot(): Promise<void> {
       clock += POINT * STEP_MS
       advance()
       s = session.state()
-      chart.setLabels(labels(s))
       const trades = chart.push(session, s)
       if (lesson?.watch(s, trades)) { figures(s); halt(); return }
       if (s.done) break
@@ -261,6 +287,7 @@ async function boot(): Promise<void> {
       figures(s)
       if (s.done) { finish(s); return }
     }
+    chart.show(still.matches ? 0 : (now - clock) / (POINT * STEP_MS))
     frame = requestAnimationFrame(loop)
   }
 
@@ -284,7 +311,7 @@ async function boot(): Promise<void> {
 
   function reason(s: State): string {
     if (s.fills < 6 && Math.abs(s.euros) < 30) return t.whyIdle
-    if (s.euros > 0) return s.spread + s.adverse > 0 && s.spread >= s.inventory ? t.whyWon : t.whyWonStock
+    if (s.euros > 0) return t.whyWon(money(lang, s.spread + s.adverse), money(lang, s.inventory))
     if (s.adverse <= s.inventory && s.adverse < 0) return t.whyAdverse
     return s.inventory < 0 ? t.whyStock : t.whySpread
   }
@@ -296,10 +323,11 @@ async function boot(): Promise<void> {
     const plain = money(lang, Math.abs(total), false)
     $('verdict').textContent = total > 0 ? t.won(plain) : total < 0 ? t.lost(plain) : t.flat
     const theirTotal = Math.round(robots.find((r) => r.name === RIVAL)?.euros ?? 0)
-    $('duel').textContent = total > theirTotal ? (total > 0 ? t.beat : t.lessBad)(money(lang, theirTotal)) : total < theirTotal ? t.beaten(money(lang, theirTotal)) : t.level
+    $('duel').textContent = total > theirTotal ? (total > 0 ? t.beat : t.lessBad)(money(lang, theirTotal)) : total < theirTotal ? (theirTotal < 0 ? t.beatenLess : t.beaten)(money(lang, theirTotal)) : t.level
     $('why').textContent = reason(s)
     $('print').textContent = s.fingerprint
     $('share-out').textContent = ''
+    $('rerun-out').replaceChildren()
 
     // Round two parts and give the third the rest: the figures shown add up.
     const spread = Math.round(s.spread)
@@ -369,11 +397,10 @@ async function boot(): Promise<void> {
       curve.setAttribute('aria-label', t.curveAlt)
       drawCurve(curve, game.mine, game.theirs, story ? [game.state.worst / POINT, game.state.worst / POINT + 200 / POINT] : null)
     }
-    $('zone').hidden = !story
     $('replay').hidden = !story
     $('story').replaceChildren()
     $('lessons').replaceChildren()
-    $('worst-cost').textContent = story ? t.storyCost(money(lang, story.cost)) : t.noWorst
+    $('worst-cost').textContent = story ? money(lang, story.cost) : t.noWorst
     if (!story) return
 
     replayChart ??= new MarketChart($('replay'), labels())
@@ -387,7 +414,6 @@ async function boot(): Promise<void> {
     while (replay.session.state().now < story.until) {
       replay.advance(POINT)
       const s = replay.session.state()
-      view.setLabels(labels(s))
       view.push(replay.session, s)
       low = Math.min(low, s.mid)
       high = Math.max(high, s.mid)
@@ -411,9 +437,32 @@ async function boot(): Promise<void> {
     }))
     const advice: string[] = []
     if (story.sign) advice.push(t.storySign(story.sign.buys, story.sign.sells))
-    if (story.wider !== null) advice.push(t.storyWider(money(lang, story.wider), money(lang, story.cost)))
-    if (Math.abs(story.stock) >= 2 && story.stockCost < story.cost * 0.7) advice.push(t.storyStock(money(lang, Math.max(story.stockCost, story.cost))))
+    if (story.wider !== null) advice.push(t.storyWider(money(lang, story.wider), money(lang, story.cost), new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(story.ahead / 100)))
     $('lessons').replaceChildren(...advice.map((text) => Object.assign(document.createElement('p'), { textContent: text })))
+  }
+
+  // The recorded moves alone give the whole game back. Without the last one, another game.
+  function rerun(): void {
+    if (!finished) return
+    const { seed: from, moves, state } = finished
+    const again = (list: Move[]) => {
+      const replay = new Replay(new Session(raw, from), list)
+      const began = performance.now()
+      replay.advance(STEPS)
+      const ms = performance.now() - began
+      const s = replay.session.state()
+      replay.session.free()
+      return { ms, s }
+    }
+    const same = again(moves)
+    const lines = [same.s.fingerprint === state.fingerprint
+      ? t.rerunSame(moves.length, new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(same.ms))
+      : t.rerunBroken]
+    if (moves.length > 0) {
+      const other = again(moves.slice(0, -1)).s
+      if (other.fingerprint !== state.fingerprint) lines.push(t.rerunOther(money(lang, other.euros), other.fingerprint))
+    }
+    $('rerun-out').replaceChildren(...lines.map((text) => Object.assign(document.createElement('li'), { textContent: text })))
   }
 
   async function share(): Promise<void> {
@@ -442,8 +491,14 @@ async function boot(): Promise<void> {
       if (typeof text === 'string') el.textContent = text
     }
     $('fractal').setAttribute('aria-label', t.fractalAlt)
+    $('cells').setAttribute('aria-label', t.cellsAlt)
+    for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-site]')) a.href = SITE[lang] + (a.dataset.site ? `#${a.dataset.site}` : '')
+    for (const g of document.querySelectorAll<HTMLElement>('[data-label]')) g.setAttribute('aria-label', g.dataset.label === 'gap' ? t.gap : t.shift)
+    chart?.setLabels(labels())
+    replayChart?.setLabels(labels())
     $('chart').setAttribute('aria-label', t.chartAlt)
     settings()
+    sayProof?.()
     if (document.body.dataset.screen === 'end') renderEnd()
   }
 
@@ -461,16 +516,26 @@ async function boot(): Promise<void> {
   $('lesson-next').addEventListener('click', goOn)
   $('start').addEventListener('click', start)
   $('resume').addEventListener('click', () => { $('pause').hidden = true; start() })
-  $('quit').addEventListener('click', () => show('home'))
+  const leave = () => {
+    running = false
+    controls.enabled = false
+    controls.releaseAll()
+    cancelAnimationFrame(frame)
+    show('home')
+  }
+  for (const id of ['quit', 'lesson-home', 'brief-home']) $(id).addEventListener('click', leave)
   $('again').addEventListener('click', () => prepare(finished?.seed ?? seed, false))
   $('fresh').addEventListener('click', () => { challenge = null; prepare(freshSeed(), false) })
-  $('home-link').addEventListener('click', () => show('home'))
+  $('hold').addEventListener('click', pause)
+  $('lesson-end').addEventListener('click', openLesson)
+  $('rerun').addEventListener('click', rerun)
   $('share').addEventListener('click', () => void share())
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
   window.addEventListener('blur', pause)
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pause() })
 
   translate()
+  sayProof = showProof($<HTMLCanvasElement>('cells'), $<HTMLButtonElement>('verify'), $('verify-out'), () => ({ lang, t }))
   let stopFractal = drawFractal($<HTMLCanvasElement>('fractal'), still.matches)
   still.addEventListener('change', () => { stopFractal(); stopFractal = drawFractal($<HTMLCanvasElement>('fractal'), still.matches) })
   document.body.dataset.ready = '1'

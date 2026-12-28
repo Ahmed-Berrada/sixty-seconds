@@ -18,7 +18,7 @@ if(EMSCRIPTEN)
   add_executable(engine wasm/bindings.cpp)
   target_link_libraries(engine PRIVATE sixty)
   target_link_options(engine PRIVATE
-    -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=1
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0 -sALLOW_MEMORY_GROWTH=1
     -sEXPORTED_RUNTIME_METHODS=HEAP32 --no-entry)
   return()
 endif()

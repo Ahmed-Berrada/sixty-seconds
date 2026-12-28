@@ -1,7 +1,7 @@
 """Plays robots on many markets, stores every game in SQLite, checks the balance.
 
 The settings were chosen on seeds below 10,000. The check uses seeds above one
-million, which no setting has ever seen.
+million: they were not used to choose, but every change is checked on the same ones.
 """
 
 import argparse
@@ -33,7 +33,9 @@ def players() -> dict[str, Player]:
         "attentive": lambda seed: engine.play_robot(3, seed),
         "reader": lambda seed: engine.play_robot(4, seed),
         "apprentice": lambda seed: engine.play_robot(5, seed),
+        "slow reader": lambda seed: engine.play_slow(seed),
         "masher": lambda seed: engine.play_robot(6, seed),
+        "chaser": lambda seed: engine.play_robot(7, seed),
     }
     return robots | fixed
 
@@ -67,14 +69,20 @@ def summary(games: pd.DataFrame) -> pd.DataFrame:
 
 
 def verdicts(table: pd.DataFrame) -> dict[str, bool]:
+    fixed = table[table.index.str.startswith("width")]
     return {
         "a still player loses at least 80 % of the time": table.loc["still", "wins %"] <= 20,
         "a player who stays very far earns nothing in the median": table.loc["distant", "median"] <= 0,
         "a player who reads the trades wins at least 60 % of the time": table.loc["reader", "wins %"] >= 60,
         "the opponent shown during the game earns money in the median": table.loc["apprentice", "median"] > 0,
         "stepping back at every burst is not enough": table.loc["attentive", "wins %"] <= 50,
+        "reading the crowd pays even with slow fingers": table.loc["slow reader", "wins %"] >= 40,
+        "running with the crowd does not pay": table.loc["chaser", "median"] <= 0,
         "pressing at random beats the opponent at most one time in three": table.loc["masher", "victory %"]
         <= 33.4,
+        "a fixed distance beats the opponent at most one time in three": fixed["victory %"].max() <= 33.4,
+        "reading the trades beats it far more often": table.loc["reader", "victory %"]
+        >= fixed["victory %"].max() + 10,
     }
 
 
