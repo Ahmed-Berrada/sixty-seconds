@@ -1,14 +1,44 @@
-/* The whole skin lives here: colours, fonts, corners. */
+/* The whole skin lives here: colours, fonts, corners. The identity is the one of
+   ahmedberrada.com: white, black, greys, Figtree. Green is this game's own colour,
+   red its alert. The system chooses light or dark, then the reader. */
 :root {
-  --paper: #f1f5f4;
-  --lane: #ffffff;
-  --ink: #0a211d;
-  --soft: #4e625d;
-  --rule: #b9c7c3;
-  --good: #00674f;
-  --bad: #be3705;
-  --good-line: #00795d;
-  --bad-line: #df4a0e;
-  --font: 'Archivo Variable', 'Helvetica Neue', Arial, sans-serif;
+  color-scheme: light;
+  --paper: #ffffff;
+  --lane: #f5f5f5;
+  --ink: #0a0a0a;
+  --soft: #555555;
+  --rule: #d8d8d8;
+  --good: #094930;
+  --bad: #c8352a;
+  --good-line: #308f66;
+  --bad-line: #c8352a;
+  --font: 'Figtree Variable', 'Helvetica Neue', Arial, sans-serif;
   --corner: 2px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0a0a0a;
+  --lane: #1a1a1a;
+  --ink: #ffffff;
+  --soft: #b4b4b4;
+  --rule: #313131;
+  --good: #308f66;
+  --bad: #ff9a90;
+  --good-line: #308f66;
+  --bad-line: #ff9a90;
+}
+/* The same, before the script has run. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --paper: #0a0a0a;
+    --lane: #1a1a1a;
+    --ink: #ffffff;
+    --soft: #b4b4b4;
+    --rule: #313131;
+    --good: #308f66;
+    --bad: #ff9a90;
+    --good-line: #308f66;
+    --bad-line: #ff9a90;
+  }
 }

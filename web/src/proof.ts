@@ -74,6 +74,7 @@ export function showProof(canvas: HTMLCanvasElement, button: HTMLButtonElement, 
     else if (state.done > 0) out.textContent = t.verifying(state.done, state.all)
   }
   new ResizeObserver(draw).observe(canvas)
+  addEventListener('repaint', () => { plate = null; draw() })
   const run = () => void (async () => {
     if (button.disabled) return
     button.disabled = true

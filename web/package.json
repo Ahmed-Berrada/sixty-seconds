@@ -19,6 +19,6 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^6.0.1"
+    "@fontsource-variable/figtree": "^6.0.0"
   }
 }

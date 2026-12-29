@@ -236,7 +236,7 @@ export class MarketChart {
 
   // The engraved lines of the home page: straight far away, closer and closer
   // to the shape of the price as they come near it. A crowd leaves its colour
-  // on its side: orange just before a jump, one sees what it announced.
+  // on its side: red just before a jump, one sees what it announced.
   private drawField(): void {
     const { g, c } = this
     const xs = [0]
@@ -494,7 +494,7 @@ export class MarketChart {
     if (y > tall + 8 && y < this.h - tall - 8) g.fillText(labels.price(mid), x + 12, y + 1)
   }
 
-  // One person per customer of the last 0.4 s. Orange: nearly all go the same
+  // One person per customer of the last 0.4 s. Red: nearly all go the same
   // way. Green: they come from both sides.
   private drawPeople(): void {
     const { g, c, labels } = this

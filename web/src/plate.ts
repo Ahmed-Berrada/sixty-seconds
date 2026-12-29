@@ -68,7 +68,6 @@ export function drawPlate(canvas: HTMLCanvasElement, raw: RawEngine, still: () =
     const g = board.getContext('2d', { willReadFrequently: true })
     if (g) {
       g.font = `700 ${size}px ${c.font}`
-      if ('fontStretch' in g) g.fontStretch = w < 700 ? 'normal' : 'expanded'
       g.textAlign = 'center'
       const m = g.measureText(text)
       g.fillText(text, x, h * 0.35 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)
@@ -145,7 +144,7 @@ export function drawPlate(canvas: HTMLCanvasElement, raw: RawEngine, still: () =
         for (let k = n - 1; k >= 0; k--) lines.lineTo(k * DOTS, (line[k] ?? 0) + (thick[k] ?? 0))
         lines.closePath()
       }
-      // Green, and orange where a crowd announces a jump: the colours of the game.
+      // Green, and red where a crowd announces a jump: the colours of the game.
       const alert = new Path2D()
       const calm = new Path2D()
       for (let k = 0; k < n; k++) (p(Math.floor(col(k))).way === -side ? alert : calm).rect((k - 0.5) * DOTS, 0, DOTS + 0.5, h)
@@ -218,6 +217,7 @@ export function drawPlate(canvas: HTMLCanvasElement, raw: RawEngine, still: () =
   }
   new ResizeObserver(() => { masks.clear(); draw(0) }).observe(canvas)
   void document.fonts.ready.then(() => { masks.clear(); draw(0) })
+  addEventListener('repaint', () => draw(0))
   return (on) => {
     cancelAnimationFrame(frame)
     if (on && !still()) { clock = performance.now(); frame = requestAnimationFrame(loop) }

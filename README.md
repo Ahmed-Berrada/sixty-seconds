@@ -8,7 +8,7 @@ They sell, they buy, you stand in between. Buy a little lower, sell a little hig
 
 When a crowd arrives, look which way it goes. If nearly everyone buys, the price is likely to jump up: move your prices away, and empty your stock if the jump would hurt it. If some buy while others sell, it is good business: come closer.
 
-Behind it, an order book and a simulated market in C++20 run in your browser. No server, no market library, no chart library. Ahmed Berrada designed the game and the market model; the tests are listed below.
+Behind it, an order book and a simulated market in C++20 run in your browser. No server, no market library, no chart library. Ahmed Berrada designed the game and the market model.
 
 ![A game in progress: people who buy above, people who sell below, the player's two prices in between and the path of the price](docs/game.png)
 
@@ -92,4 +92,4 @@ The first needs CMake, Ninja and g++ 13; the second Emscripten 5.0.7 (`EMSDK` se
 
 ## Credits
 
-Designed by [Ahmed Berrada](https://github.com/Ahmed-Berrada). The small moving curve is Benoît Mandelbrot's cartoon of a price series. Font: Archivo, SIL OFL.
+Designed by [Ahmed Berrada](https://github.com/Ahmed-Berrada). The butterfly is a closed orbit of Edward Lorenz's equations. Font: Figtree, SIL OFL.

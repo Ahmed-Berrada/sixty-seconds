@@ -2,7 +2,12 @@
 export type Ink = 'paper' | 'lane' | 'ink' | 'soft' | 'rule' | 'good' | 'bad' | 'good-line' | 'bad-line'
 export type Palette = Record<Ink, string>
 
-export function palette(): Palette & { font: string } {
+// One palette for every drawing: a change of theme rewrites it in place.
+let shared: (Palette & { font: string }) | null = null
+export const palette = (): Palette & { font: string } => (shared ??= read())
+export function repaint(): void { if (shared) Object.assign(shared, read()) }
+
+function read(): Palette & { font: string } {
   const css = getComputedStyle(document.documentElement)
   const c = (name: string) => css.getPropertyValue(`--${name}`).trim()
   return {

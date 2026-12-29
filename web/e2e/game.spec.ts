@@ -6,15 +6,25 @@ const SIZES = [
   { name: 'phone', width: 390, height: 844, touch: true },
   { name: 'desktop', width: 1280, height: 800, touch: false },
 ]
-// Really drawn: ink for the price and people, white for the lane between the two prices.
-// The white lane needs both prices: it may be absent from a past moment at the limit.
+// Really drawn: ink for the price and people, the lane between the two prices.
+// The lane needs both prices: it may be absent from a past moment at the limit.
 const drawn = (page: Page, id = '#chart', white = 1000) =>
   page.locator(`${id} canvas`).evaluate((c: HTMLCanvasElement, white) => {
+    const css = getComputedStyle(document.documentElement)
+    // The browser spells the colour out: the build shortens #ffffff to #fff.
+    const [inkIs, laneIs] = ['--ink', '--lane'].map((name) => {
+      const el = document.body.appendChild(document.createElement('i'))
+      el.style.color = css.getPropertyValue(name)
+      const rgb = getComputedStyle(el).color.match(/\d+/g)?.map(Number) ?? []
+      el.remove()
+      return rgb
+    }) as [number[], number[]]
+    const is = (i: number, colour: number[]) => data[i] === colour[0] && data[i + 1] === colour[1] && data[i + 2] === colour[2]
     const data = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data ?? []
     let [ink, lane] = [0, 0]
     for (let i = 0; i < data.length; i += 4) {
-      if (data[i] === 10 && data[i + 1] === 33 && data[i + 2] === 29) ink++
-      else if (data[i] === 255 && data[i + 1] === 255 && data[i + 2] === 255) lane++
+      if (is(i, inkIs)) ink++
+      else if (is(i, laneIs)) lane++
     }
     return ink > 300 && lane >= white
   }, white)
@@ -75,7 +85,7 @@ for (const { name, width, height, touch } of SIZES) {
     if (await page.locator('#replay').isVisible()) await expect.poll(() => drawn(page, '#replay', 0)).toBe(true)
     await page.click('#rerun')
     await expect(page.locator('#rerun-out li').first()).toContainText('même empreinte')
-    await expect(page.locator('#end [data-site=""]')).toHaveAttribute('href', 'https://www.ahmedberrada.com/fr')
+    await expect(page.locator('#end .links [data-site=""]')).toHaveAttribute('href', 'https://www.ahmedberrada.com/fr')
     await expect(page.locator('#print')).toHaveText(/^[0-9a-f]{16}$/)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/end-${width}-${height}.png`, fullPage: true })
@@ -244,4 +254,26 @@ test('a pause hides the market', async ({ page }) => {
   expect(await page.locator('#chart canvas').evaluate((el) => getComputedStyle(el).filter)).toContain('blur')
   await page.click('#resume')
   expect(await page.locator('#chart canvas').evaluate((el) => getComputedStyle(el).filter)).toBe('none')
+})
+
+test('light or dark: the system decides, then the reader', async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: 'dark', locale: 'en-GB' })
+  const page = await context.newPage()
+  const errors = await open(page)
+  const paper = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
+  expect(await paper()).toBe('rgb(10, 10, 10)')
+  expect(await faults(page)).toEqual([])
+  await page.click('#home [data-theme-toggle]')
+  expect(await paper()).toBe('rgb(255, 255, 255)')
+  await page.reload()
+  await page.waitForSelector('body[data-ready]')
+  expect(await paper()).toBe('rgb(255, 255, 255)')
+  await page.click('#home a[href="#made"]')
+  await screen(page, 'made')
+  await page.click('#made [data-theme-toggle]')
+  expect(await paper()).toBe('rgb(10, 10, 10)')
+  // The title is an outline: its fill is the colour of the page on purpose.
+  expect((await new AxeBuilder({ page }).exclude('#made h1').analyze()).violations.map((v) => v.id)).toEqual([])
+  expect(errors).toEqual([])
+  await context.close()
 })

@@ -1,14 +1,14 @@
-import '@fontsource-variable/archivo/wght.css'
+import '@fontsource-variable/figtree/wght.css'
 import './theme.css'
 import './layout.css'
 import createEngine from './engine/engine.js'
 import wasmUrl from './engine/engine.wasm?url'
 import { MarketChart, type ChartLabels } from './chart'
 import { Controls } from './controls'
-import { drawFractal } from './fractal'
+import { palette, repaint } from './canvas'
 import { drawCurve } from './curve'
 import { BUTTONS, DISTANCES, EXIT_COST, LEVELS, LIMIT, Replay, STEPS, STEP_MS, Session, robotScore, type Level, type Move, type RawEngine, type State } from './game'
-import { TEXTS, money, pickLang, price, type Lang, type Text } from './i18n'
+import { LANGS, TEXTS, money, pickLang, price, type Lang, type Text } from './i18n'
 import { LESSON_STEPS, Lesson } from './lesson'
 import { challengeUrl, readChallenge, type Challenge } from './link'
 import { afterGame, beats, isOpen, readLadder } from './opponent'
@@ -614,7 +614,16 @@ async function boot(): Promise<void> {
       const text = t[el.dataset.t as keyof Text]
       if (typeof text === 'string') el.textContent = text
     }
-    for (const c of document.querySelectorAll('.fractal')) c.setAttribute('aria-label', t.fractalAlt)
+    for (const b of document.querySelectorAll('[data-lang-toggle]')) {
+      b.replaceChildren(...LANGS.flatMap((l, i) => {
+        const el = document.createElement(l === lang ? 'b' : 'span')
+        el.textContent = l.toUpperCase()
+        return i ? [' / ', el] : [el]
+      }))
+      b.setAttribute('aria-label', `${LANGS.map((l) => l.toUpperCase()).join(' / ')}, ${t.language}`)
+    }
+    for (const b of document.querySelectorAll('[data-theme-toggle]')) b.setAttribute('aria-label', t.darkMode)
+    for (const a of document.querySelectorAll('[data-named]')) a.setAttribute('aria-label', t.back)
     $('plate').setAttribute('aria-label', t.plateAlt)
     document.querySelector('.switch')?.setAttribute('aria-label', t.prices)
     $('cells').setAttribute('aria-label', t.cellsAlt)
@@ -668,12 +677,25 @@ async function boot(): Promise<void> {
   window.addEventListener('blur', pause)
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pause() })
 
-  translate()
-  proof = showProof($<HTMLCanvasElement>('cells'), $<HTMLButtonElement>('verify'), $('verify-out'), () => ({ lang, t }))
-  for (const c of document.querySelectorAll<HTMLCanvasElement>('.fractal')) {
-    let stop = drawFractal(c, still.matches)
-    still.addEventListener('change', () => { stop(); stop = drawFractal(c, still.matches) })
+  // Light or dark: the system decides, until the reader does.
+  const night = matchMedia('(prefers-color-scheme: dark)')
+  const dress = () => {
+    const theme = store.get('theme') ?? (night.matches ? 'dark' : 'light')
+    document.documentElement.dataset.theme = theme
+    for (const b of document.querySelectorAll('[data-theme-toggle]')) b.setAttribute('aria-pressed', String(theme === 'dark'))
+    repaint()
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', palette().paper)
+    dispatchEvent(new Event('repaint'))
+    if (chart && !running) chart.show()
+    if (document.body.dataset.screen === 'end') renderEnd()
   }
+  night.addEventListener('change', dress)
+  for (const b of document.querySelectorAll('[data-theme-toggle]'))
+    b.addEventListener('click', () => { store.set('theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); dress() })
+
+  translate()
+  dress()
+  proof = showProof($<HTMLCanvasElement>('cells'), $<HTMLButtonElement>('verify'), $('verify-out'), () => ({ lang, t }))
   new ResizeObserver(() => { if (finished) drawSeal($<HTMLCanvasElement>('seal'), finished.mine, finished.theirs, finished.won, money(lang, finished.state.euros)) }).observe($('seal'))
   if (location.hash === '#made') openMade()
   else show('home')
