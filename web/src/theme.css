@@ -1,19 +1,14 @@
 /* The whole skin lives here: colours, fonts, corners. */
 :root {
-  --ink: #0a2540;
-  --soft: #5a6b7f;
-  --rule: #d5dce4;
-  --paper: #ffffff;
-  --wash: #f3f6f9;
-  --accent: #0b6e4f;
-  --you: #a34a00;
-  --price: #1746b8;
-  --grid: #e9eef3;
-  --buyers: #1f5a8a;
-  --sellers: #7b8794;
-  --robot: #6b5a94;
-  --good: #0b6e4f;
-  --bad: #b3261e;
-  --font: 'IBM Plex Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --paper: #f1f5f4;
+  --lane: #ffffff;
+  --ink: #0a211d;
+  --soft: #4e625d;
+  --rule: #b9c7c3;
+  --good: #00674f;
+  --bad: #be3705;
+  --good-line: #00795d;
+  --bad-line: #df4a0e;
+  --font: 'Archivo Variable', 'Helvetica Neue', Arial, sans-serif;
   --corner: 2px;
 }

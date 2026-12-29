@@ -1,17 +1,32 @@
 import { TEXTS } from '../src/i18n'
 import { expect, it } from 'vitest'
-import { Jumps, groupResults, markout, scaleTo, jumpResult } from '../src/picture'
+import { Jumps, Mood, groupResults, jumpResult, look, markout } from '../src/picture'
 import type { Trade } from '../src/game'
 
 const trade = (step: number, side: 1 | -1, price: number): Trade => ({ step, side, price, qty: 1, mine: true })
 
-it('opens the scale quickly, closes it slowly, and never zooms on noise', () => {
-  const calm = scaleTo(null, { low: 100, high: 104 })
-  expect(calm.high - calm.low).toBe(24)
-  const jump = scaleTo(calm, { low: 60, high: 104 })
-  expect(calm.low - jump.low).toBeGreaterThan(8)
-  const after = scaleTo(jump, { low: 100, high: 104 })
-  expect(after.low - jump.low).toBeLessThan(2)
+it('opens the view quickly, closes it slowly, and keeps the price in the middle', () => {
+  const calm = look(null, 100, { low: 98, high: 102 })
+  expect(calm).toEqual({ centre: 100, reach: 13 })
+  const jump = look(calm, 80, { low: 80, high: 102 })
+  expect(jump.reach - calm.reach).toBeGreaterThan(1.5)
+  expect(jump.centre).toBeLessThan(calm.centre)
+  const after = look(jump, 80, { low: 79, high: 81 })
+  expect(jump.reach - after.reach).toBeLessThan(1)
+  let eye = calm
+  for (let i = 0; i < 60; i++) eye = look(eye, 80, { low: 80, high: 80 })
+  expect(eye.centre).toBeCloseTo(80, 1)
+})
+
+it('keeps a crowd in colour for a moment, and changes side at once', () => {
+  const mood = new Mood()
+  mood.see(0, -1)
+  mood.see(20, null)
+  expect(mood.now).toBe(-1)
+  mood.see(25, 1)
+  expect(mood.now).toBe(1)
+  mood.see(60, null)
+  expect(mood.now).toBe(null)
 })
 
 it('values a trade against the market that follows it', () => {
@@ -37,7 +52,6 @@ it('gives what a jump changed, on the chart and in the lesson alike', () => {
   const jump = { start: 1, end: 3, from: 100, to: 84 }
   expect(jumpResult([0, 10, 2, -6, -6, -6, -6, -6, 50], jump)).toBe(-16)
   expect(jumpResult([0, 10, 2, -6], jump)).toBe(-16) // the minute stops there
-  expect(TEXTS.fr.lessonJump(16, false, -16, 80)).toMatch(/que 16.€.*80.€/)
-  expect(TEXTS.fr.lessonJump(16, false, 0, 80)).toMatch(/coûte rien/)
-  expect(TEXTS.en.lessonJump(16, true, 16, 80)).toMatch(/earns you €16/)
+  expect(TEXTS.fr.lessonJump(16, 500, 80)).toMatch(/80.€.*50.€/)
+  expect(TEXTS.en.lessonJump(16, 500, 80)).toMatch(/€80.*€50/)
 })

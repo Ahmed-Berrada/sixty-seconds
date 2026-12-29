@@ -1,4 +1,4 @@
-import '@fontsource-variable/ibm-plex-sans/wght.css'
+import '@fontsource-variable/archivo/wght.css'
 import './theme.css'
 import './layout.css'
 import createEngine from './engine/engine.js'
@@ -7,19 +7,24 @@ import { MarketChart, type ChartLabels } from './chart'
 import { Controls } from './controls'
 import { drawFractal } from './fractal'
 import { drawCurve } from './curve'
-import { LIMIT, MAX_SKEW, RIVAL, ROBOTS, Replay, STEPS, STEP_MS, SKEW_STEP, Session, WIDTHS, cleared, robotScore, type Move, type RawEngine, type State } from './game'
+import { BUTTONS, DISTANCES, EXIT_COST, LEVELS, LIMIT, Replay, STEPS, STEP_MS, Session, robotScore, type Level, type Move, type RawEngine, type State } from './game'
 import { TEXTS, money, pickLang, price, type Lang, type Text } from './i18n'
-import { LESSON_STEPS, Lesson, type Key } from './lesson'
+import { LESSON_STEPS, Lesson } from './lesson'
 import { challengeUrl, readChallenge, type Challenge } from './link'
+import { afterGame, beats, isOpen, readLadder } from './opponent'
+import { drawPlate, turn } from './plate'
+import firstMinutes from './first-minutes.txt?raw'
+import { dodged } from './picture'
 import { POINT } from './point'
 import { showProof } from './proof'
-import { tell } from './story'
+import { drawSeal } from './seal'
+import { tell, type Place } from './story'
 
 // A real jump comes early in this minute, it ruins a player who does not move
 // and rewards one who does: a fair first lesson.
-const FIRST_SEED = 804
+const FIRST_SEED = 110716
 // A market that shows, in the right order and quickly, what the lesson explains.
-const LESSON_SEED = 5541
+const LESSON_SEED = 44910
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id)
@@ -31,27 +36,24 @@ const store = {
   set(key: string, value: string): void { try { localStorage.setItem(`sixty.${key}`, value) } catch { /* private mode */ } },
 }
 
-type Screen = 'home' | 'game' | 'end'
-interface Finished { seed: number; moves: Move[]; state: State; robots: { name: (typeof ROBOTS)[number]; euros: number }[]; best: number; challenge: Challenge | null; mine: number[]; theirs: number[] }
+type Screen = 'home' | 'made' | 'game' | 'end'
+const BOARD = ['master', 'rival', 'slow', 'still', 'masher'] as const // the robots shown at the end
+interface Finished { seed: number; moves: Move[]; state: State; level: Level; won: boolean; seen: boolean; opened: Level | null; robots: { name: (typeof BOARD)[number]; euros: number }[]; best: number; record: 'first' | 'new' | 'old'; challenge: Challenge | null; mine: number[]; theirs: number[]; dodges: { won: number; all: number } }
 
 let lang: Lang = pickLang(store.get('lang'), navigator.languages)
 let t: Text = TEXTS[lang]
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
 const labels = (): ChartLabels => ({
-  buy: t.chipBuy, sell: t.chipSell, market: t.chipMarket, full: t.chipFull,
-  crowdBuy: t.crowdBuy, crowdSell: t.crowdSell,
-  jump: (cents, euros) => t.jump(cents, euros === null ? null : money(lang, euros)),
+  buy: t.chipBuy, sell: t.chipSell, full: t.chipFull, resting: t.chipRest, falseAlarm: t.falseAlarm,
+  buying: t.crowdBuy, selling: t.crowdSell, allBuy: t.crowdAllBuy, allSell: t.crowdAllSell,
+  jump: t.jump,
+  result: (euros) => t.jumpYou(money(lang, euros)),
   price: (ticks) => price(lang, ticks),
   euros: (value) => money(lang, value),
 })
 // The portfolio, in the language of the page.
 const SITE = { fr: 'https://www.ahmedberrada.com/fr', en: 'https://www.ahmedberrada.com/' }
-
-function show(screen: Screen): void {
-  document.body.dataset.screen = screen
-  scrollTo(0, 0)
-}
 
 async function boot(): Promise<void> {
   const raw = (await createEngine({ locateFile: () => wasmUrl })) as unknown as RawEngine
@@ -69,64 +71,111 @@ async function boot(): Promise<void> {
   let frame = 0
   let rival: Session | null = null
   let mine: number[] = []
+  let safe: number[] = [] // the same without the price of the exits
+  let mids: number[] = []
   let theirs: number[] = []
+  const known = new Set<number>() // minutes finished on this visit: played from memory, they open nothing
   let lesson: Lesson | null = null
   let unlock = 0
-  let sayProof: (() => void) | null = null
+  let proof: ReturnType<typeof showProof> | null = null
+  let ladder = readLadder(store.get(`beaten.${rules}`))
+  let level: Level = ladder.chosen
 
-  const controls = new Controls((w, s) => {
-    session?.quotes(w, s)
-    settings()
-    if (lesson && !running) pressed()
-    else if (!running) chart?.show()
+  const plate = drawPlate($<HTMLCanvasElement>('plate'), raw, () => still.matches, () => ({ sell: t.plateSell, buy: t.plateBuy, price: (ticks) => price(lang, ticks) }))
+
+  function show(screen: Screen): void {
+    document.body.dataset.screen = screen
+    scrollTo(0, 0)
+    plate(screen === 'home')
+    if (screen === 'made' && !proved) { proved = true; proof?.run() }
+  }
+  let proved = false
+  // Every page change goes through the address, so that Back works.
+  let turning = false
+  function go(address: string, change: () => void): void {
+    if (turning) return
+    turning = true
+    turn($<HTMLCanvasElement>('turn'), still.matches, () => {
+      turning = false
+      if (location.hash !== address) history.pushState(null, '', address || location.pathname + location.search)
+      change()
+    })
+  }
+  const leave = () => {
+    running = false
+    controls.enabled = false
+    cancelAnimationFrame(frame)
+    show('home')
+  }
+  const openMade = () => { show('made'); document.querySelector<HTMLElement>('#made h1')?.focus({ preventScroll: true }) }
+  window.addEventListener('popstate', () => {
+    if (location.hash === '#made') openMade()
+    else if (location.hash === '#play' && finished && document.body.dataset.screen === 'made') show('end')
+    else leave()
+  })
+
+  const controls = new Controls((button) => {
+    if (!session || !chart) return
+    session.press(button)
+    if (lesson && !running) { pressed(); return }
+    pad(session.state())
   })
   controls.keys(window)
-  controls.surface($('chart'))
-  controls.button($('tighter'), -1, 0)
-  controls.button($('wider'), 1, 0)
-  controls.button($('lower'), 0, -1)
-  controls.button($('higher'), 0, 1)
-  $('centre').addEventListener('click', () => controls.centre())
+  for (const b of BUTTONS) controls.button($(b), b)
 
   const freshSeed = () => {
     const [n = 1] = crypto.getRandomValues(new Uint32Array(1))
     return n || 1
   }
 
+  // The first opponent is met on calm minutes that the lab has chosen and checked.
+  const calm = firstMinutes.trim().split('\n').map(Number)
+  const calmSeed = () => calm[freshSeed() % calm.length] ?? freshSeed()
+  const nextSeed = () => (level === 'slow' ? calmSeed() : freshSeed())
+
   function figures(s: State): void {
     const gain = $('gain')
-    gain.textContent = money(lang, s.euros)
-    gain.className = s.euros > 0 ? 'up' : s.euros < 0 ? 'down' : ''
+    // In the last ten seconds both totals count what the bell will charge: no surprise then.
+    const late = !lesson && STEPS - s.now <= 1000
+    const net = (p: State) => p.euros - (late ? Math.abs(p.position) * EXIT_COST : 0)
+    const total = net(s)
+    const theirs = rival ? net(rival.state()) : 0
+    gain.textContent = money(lang, total)
+    // Green is for winning: above zero and ahead.
+    gain.className = total < 0 ? 'down' : total > 0 && total >= theirs ? 'up' : ''
     $('time').textContent = t.seconds(Math.ceil(((STEPS - s.now) * STEP_MS) / 1000))
-    if (rival) $('rival').textContent = money(lang, rival.state().euros)
-    const bar = $('stock').firstElementChild as HTMLElement
-    const share = (Math.abs(s.position) / LIMIT) * 50
-    bar.style.width = `${share}%`
-    bar.style.left = `${s.position < 0 ? 50 - share : 50}%`
-    const full = Math.abs(s.position) >= LIMIT
-    const shares = Math.abs(s.position) * 100
-    const text = $('stock-text')
-    text.textContent = s.position === 0 ? t.stockNone : s.position > 0 ? t.stockLong(shares, full) : t.stockShort(shares, full)
-    text.classList.toggle('full', full)
-    $('time').classList.toggle('down', !lesson && STEPS - s.now <= 1000)
+    if (rival) {
+      $('rival').textContent = money(lang, theirs)
+      // What it is doing right now: the opponent plays the same minute, in the open.
+      $('rival-name').textContent = `${t[level].replace('The ', '')}, ${t[rival.state().distance].toLowerCase()}`
+      const gap = Math.round(total) - Math.round(theirs)
+      $('you').textContent = late ? t.atBell : gap > 0 ? t.ahead : gap < 0 ? t.behind : t.gain
+    }
+    $('time').classList.toggle('late', late)
+    pad(s)
   }
 
-  // Both settings as a row of dots: what stays pressed must be seen.
-  function gauge(el: HTMLElement, lit: number, count: number, middle: boolean, text: string): void {
-    el.setAttribute('aria-label', text)
-    el.replaceChildren(...Array.from({ length: count }, (_, i) => {
-      const dot = document.createElement('i')
-      dot.classList.toggle('on', middle ? i === lit : i <= lit)
-      dot.classList.toggle('zero', middle && i === (count - 1) / 2)
-      return dot
-    }))
-  }
-  function settings(): void {
-    gauge($('gap'), controls.width, WIDTHS.length, false, t.gapAlt(controls.width + 1, WIDTHS.length))
-    const sides = MAX_SKEW / SKEW_STEP
-    gauge($('level'), sides + controls.skew / SKEW_STEP, 2 * sides + 1, true, t.shiftAlt(controls.skew))
-    $('centre').hidden = controls.skew === 0
-    $('shift').hidden = controls.skew !== 0
+  const emptyName = (position: number): string => (position > 0 ? t.sellAll : position < 0 ? t.buyAll : t.empty)
+
+  // The four buttons: which distance is on, how much stock there is, and what leaving costs.
+  function pad(s: State): void {
+    controls.current = s.distance
+    for (const b of DISTANCES) $(b).setAttribute('aria-pressed', String(b === s.distance))
+    const share = Math.abs(s.position) / LIMIT
+    const [button, text] = [$('empty'), $('stock')]
+    ;(button.firstElementChild as HTMLElement).style.transform = `scaleX(${share})`
+    button.classList.toggle('full', share >= 1)
+    button.classList.toggle('heavy', share >= 0.6)
+    button.classList.toggle('none', share === 0)
+    // Against the first opponent, and in the lesson, the button says what the crowd announces for this stock.
+    const crowd = lesson || level === 'slow' ? chart?.crowdWay ?? 0 : 0
+    const luck = Math.sign(s.position) * crowd
+    button.classList.toggle('lose', luck < 0)
+    button.classList.toggle('win', luck > 0)
+    text.textContent = String(Math.abs(s.position) * 100)
+    $('empty-name').textContent = emptyName(s.position)
+    $('empty-cost').textContent = t.emptyHelp(Math.abs(s.position) * EXIT_COST)
+    $('stock-way').textContent = s.position === 0 ? t.stockNone : luck < 0 ? t.stockLose : luck > 0 ? t.stockWin : (s.position > 0 ? t.stockLong : t.stockShort)(share >= 1)
   }
 
   function prepare(next: number, brief: boolean, teach = false): void {
@@ -136,18 +185,31 @@ async function boot(): Promise<void> {
     seed = next
     session = new Session(raw, seed)
     rival?.free()
-    rival = teach ? null : new Session(raw, seed, RIVAL)
+    rival = teach ? null : new Session(raw, seed, level)
+    $('rival-name').textContent = t[level].replace('The ', '')
     mine = [0]
+    safe = [0]
+    mids = [session.state().mid]
     theirs = [0]
     lesson = teach ? new Lesson((p) => price(lang, p)) : null
     document.body.toggleAttribute('data-lesson', teach)
     ask(null)
-    if (teach) { $('lesson-count').textContent = t.lessonCount(1, LESSON_STEPS); $('lesson-text').textContent = ''; $('lesson-skip').style.visibility = ''; session.open(false) }
+    if (teach) { $('lesson-count').textContent = t.lessonCount(1, LESSON_STEPS); $('lesson-text').textContent = t.lessonWait }
     show('game')
-    chart ??= new MarketChart($('chart'), labels())
+    if (!chart) {
+      chart = new MarketChart($('chart'), labels(), () => still.matches)
+      chart.onLoss = () => {
+        if (still.matches) return
+        $('chart').classList.remove('hit')
+        void $('chart').offsetWidth // starts the animation again
+        $('chart').classList.add('hit')
+        navigator.vibrate?.(70)
+      }
+    }
+    lessonEnd = 0
     chart.clear()
-    controls.reset()
-    settings()
+    $('chart').classList.remove('hit')
+    chart.hideResults(teach)
     controls.enabled = false
     advance()
     const s = session.state()
@@ -156,27 +218,43 @@ async function boot(): Promise<void> {
     figures(s)
     $('pause').hidden = true
     $('brief').hidden = !brief
+    modal(brief)
     briefText()
     if (brief) $('start').focus({ preventScroll: true })
     else start()
   }
 
+  // Behind an open sheet, nothing answers.
+  const modal = (on: boolean) => { for (const el of document.querySelectorAll('.pad, .figures')) el.toggleAttribute('inert', on) }
+
+  function choose(name: Level): void {
+    // Each opponent has its minutes: chosen ones for the first, any for the others.
+    const other = name !== level && !challenge
+    level = name
+    prepare(other ? nextSeed() : seed, true)
+    $('levels').querySelector<HTMLElement>('[aria-pressed=true]')?.focus({ preventScroll: true })
+  }
   function briefText(): void {
+    $('levels').replaceChildren(...LEVELS.map((name, i) => {
+      const b = document.createElement('button')
+      b.disabled = !isOpen(ladder, name) && !challenge
+      b.setAttribute('aria-pressed', String(name === level))
+      b.append(Object.assign(document.createElement('b'), { textContent: t[name] }), Object.assign(document.createElement('small'), { textContent: b.disabled ? t.locked(t[LEVELS[i - 1] ?? 'slow']) : i < ladder.beaten ? t.beatenOnce : t[`${name}Help`] }))
+      b.addEventListener('click', () => choose(name))
+      return b
+    }))
     const box = $('challenge')
     box.hidden = !challenge && !badLink
     box.textContent = challenge ? t.challenged(money(lang, challenge.score)) : t.oldChallenge
   }
 
   function advance(): void {
-    const before = session?.state().position ?? 0
     session?.step(POINT)
-    if (cleared(before, session?.state().position ?? 0, controls.skew)) {
-      controls.skew = 0
-      session?.quotes(controls.width, 0)
-      settings()
-    }
     rival?.step(POINT)
-    mine.push(session?.state().euros ?? 0)
+    const s = session?.state()
+    mine.push(s?.euros ?? 0)
+    safe.push((s?.euros ?? 0) - (s?.exits ?? 0))
+    mids.push(s?.mid ?? 0)
     theirs.push(rival?.state().euros ?? 0)
   }
 
@@ -185,9 +263,8 @@ async function boot(): Promise<void> {
     // The card keeps its place and its text while the market runs.
     $('lesson').hidden = !lesson
     document.body.toggleAttribute('data-stock', lesson?.stockShown ?? true)
-    const pad = [...document.querySelectorAll<HTMLButtonElement>('.pad button')]
     const next = $<HTMLButtonElement>('lesson-next')
-    for (const b of pad) { b.classList.remove('wanted'); b.disabled = lesson !== null }
+    for (const b of BUTTONS) { $(b).classList.remove('wanted'); $<HTMLButtonElement>(b).disabled = lesson !== null }
     next.disabled = true
     $('lesson-press').textContent = ''
     controls.allow = null
@@ -195,14 +272,12 @@ async function boot(): Promise<void> {
     const card = shown.card(t)
     $('lesson-count').textContent = t.lessonCount(card.number, LESSON_STEPS)
     $('lesson-text').textContent = card.text
-    $('lesson-skip').style.visibility = card.last ? 'hidden' : ''
-    next.textContent = card.last ? t.lessonEnd : t.lessonNext
-    if (card.key) {
-      const button = $<HTMLButtonElement>(card.key)
+    if (card.press) {
+      const button = $<HTMLButtonElement>(card.press)
       button.classList.add('wanted')
       button.disabled = false
-      $('lesson-press').textContent = t.lessonPress(t[card.key])
-      controls.allow = (key: Key) => shown.allows(key)
+      $('lesson-press').textContent = t.lessonPress(card.press === 'empty' ? emptyName(session?.state().position ?? 0) : t[card.press])
+      controls.allow = card.press
       button.focus({ preventScroll: true })
     } else {
       // A double tap on the previous card must not dismiss this one unread.
@@ -217,9 +292,8 @@ async function boot(): Promise<void> {
 
   function halt(): void {
     running = false
-    controls.releaseAll()
-    controls.enabled = lesson?.card(t).key != null
-    chart?.show()
+    controls.enabled = lesson?.card(t).press != null
+    chart?.show(0, true)
     ask(lesson)
   }
 
@@ -231,18 +305,18 @@ async function boot(): Promise<void> {
     lesson.observe(s, chart.push(session, s))
     chart.show()
     figures(s)
-    if (lesson.satisfied(controls.width, controls.skew)) goOn()
-    else if (lesson.card(t).key) $('lesson-press').textContent = t.lessonMore
+    goOn()
   }
 
   function goOn(): void {
     if (!lesson) return
-    if (lesson.card(t).last) { endLesson(); return }
+    // The last press is worth seeing: the customers come before the game opens.
+    if (lesson.card(t).last) { lessonEnd = (session?.state().now ?? 0) + 250; start(); $('lesson-press').textContent = t.lessonEnd; return }
     lesson.next()
-    session?.open(lesson.open)
     start()
   }
 
+  let lessonEnd = 0
   function endLesson(): void {
     store.set('taught', '1')
     openGame()
@@ -251,6 +325,7 @@ async function boot(): Promise<void> {
   function start(): void {
     $('brief').hidden = true
     $('pause').hidden = true
+    modal(false)
     ask(null)
     running = true
     controls.enabled = lesson === null
@@ -264,9 +339,9 @@ async function boot(): Promise<void> {
     if (!running) return
     running = false
     controls.enabled = false
-    controls.releaseAll()
     cancelAnimationFrame(frame)
     $('pause').hidden = false
+    modal(true)
     $('resume').focus({ preventScroll: true })
   }
 
@@ -280,6 +355,12 @@ async function boot(): Promise<void> {
       advance()
       s = session.state()
       const trades = chart.push(session, s)
+      if (lesson && lessonEnd > 0) {
+        if (s.now < lessonEnd && !s.done) continue
+        running = false
+        endLesson()
+        return
+      }
       if (lesson?.watch(s, trades)) { figures(s); halt(); return }
       if (s.done) break
     }
@@ -294,48 +375,74 @@ async function boot(): Promise<void> {
   function finish(state: State): void {
     running = false
     controls.enabled = false
-    controls.releaseAll()
     if (!session) return
-    const best = Math.max(Number(store.get(`best.${rules}`) ?? -Infinity), Math.round(state.euros))
+    const before = store.get(`best.${rules}`)
+    const best = Math.max(Number(before ?? -Infinity), Math.round(state.euros))
+    const record = before === null ? 'first' : best > Number(before) ? 'new' : 'old'
     store.set(`best.${rules}`, String(best))
     store.set(`played.${rules}`, '1')
     badLink = false
+    const theirTotal = theirs.at(-1) ?? 0
+    const won = beats(state.euros, theirTotal)
+    const seen = known.has(seed)
+    known.add(seed)
+    const after = afterGame(ladder, level, won && !seen)
+    ladder = after.ladder
+    store.set(`beaten.${rules}`, String(ladder.beaten))
     finished = {
-      seed, moves: [...session.moves], state, best, challenge, mine, theirs,
-      robots: ROBOTS.map((name) => ({ name, euros: robotScore(raw, seed, name) })),
+      seed, moves: [...session.moves], state, best, record, challenge, mine, theirs, dodges: dodged(mids, safe), level, won, opened: after.opened, seen,
+      robots: BOARD.map((name) => ({ name, euros: robotScore(raw, seed, name) })),
     }
     show('end')
     renderEnd()
     $('verdict').focus({ preventScroll: true })
   }
 
+  // The parts are rounded, the stock's takes the rest: the figures shown add up.
+  const stockPart = (s: State) => Math.round(s.euros) - Math.round(s.spread) - Math.round(s.adverse) - Math.round(s.exits)
+
   function reason(s: State): string {
     if (s.fills < 6 && Math.abs(s.euros) < 30) return t.whyIdle
-    if (s.euros > 0) return t.whyWon(money(lang, s.spread + s.adverse), money(lang, s.inventory))
+    if (s.euros > 0) return t.whyWon(money(lang, Math.round(s.spread) + Math.round(s.adverse)), money(lang, stockPart(s)), money(lang, Math.round(s.exits)))
+    if (s.exits < s.inventory && s.exits < s.adverse) return t.whyExits
     if (s.adverse <= s.inventory && s.adverse < 0) return t.whyAdverse
     return s.inventory < 0 ? t.whyStock : t.whySpread
   }
 
   function renderEnd(): void {
     if (!finished) return
-    const { state: s, robots, best, challenge: rival } = finished
+    const { state: s, robots, best, challenge: asked } = finished
     const total = Math.round(s.euros)
-    const plain = money(lang, Math.abs(total), false)
-    $('verdict').textContent = total > 0 ? t.won(plain) : total < 0 ? t.lost(plain) : t.flat
-    const theirTotal = Math.round(robots.find((r) => r.name === RIVAL)?.euros ?? 0)
-    $('duel').textContent = total > theirTotal ? (total > 0 ? t.beat : t.lessBad)(money(lang, theirTotal)) : total < theirTotal ? (theirTotal < 0 ? t.beatenLess : t.beaten)(money(lang, theirTotal)) : t.level
+    const theirTotal = Math.round(finished.theirs.at(-1) ?? 0)
+    const name = t[finished.level]
+    const their = money(lang, theirTotal)
+    const gap = Math.abs(total - theirTotal)
+    const mine = money(lang, total)
+    $('verdict').textContent = finished.won ? t.beat(name) : total > theirTotal ? t.nobody : total < theirTotal ? t.beaten(name) : t.level
+    $('duel').textContent = [t.scores(mine, their), finished.won || total >= theirTotal ? '' : gap <= 15 ? t.close(gap) : '', !finished.won && total > theirTotal ? t.aboveZero : ''].filter(Boolean).join(' ')
+    const next = LEVELS[LEVELS.indexOf(finished.level) + 1]
+    const top = money(lang, best)
+    // A best score below zero is nothing to boast about.
+    const reached = best <= 0 ? '' : finished.record === 'old' ? t.toRecord(top) : t.record(top, finished.record === 'first')
+    const { won: dodges, all } = finished.dodges
+    $('goal').textContent = [all ? t.dodged(dodges, all) : '', reached, finished.won && finished.seen && next && !isOpen(ladder, next) ? t.fromMemory(t[next]) : finished.won ? (ladder.beaten === LEVELS.length ? t.champion : '') : next && !isOpen(ladder, next) ? t.unlock(name, t[next]) : ''].filter(Boolean).join(' ')
+    $('fresh').textContent = finished.opened ? t.nextLevel(t[finished.opened]) : t.fresh
+    $('curve-you').textContent = `${t.gain} ${mine}`
+    $('curve-rival').textContent = `${name} ${their}`
+    $('seal').setAttribute('aria-label', t.sealAlt)
+    drawSeal($<HTMLCanvasElement>('seal'), finished.mine, finished.theirs, finished.won, money(lang, finished.state.euros))
     $('why').textContent = reason(s)
     $('print').textContent = s.fingerprint
     $('share-out').textContent = ''
     $('rerun-out').replaceChildren()
 
-    // Round two parts and give the third the rest: the figures shown add up.
     const spread = Math.round(s.spread)
     const adverse = Math.round(s.adverse)
     const parts = [
       { name: t.spread, help: t.spreadHelp, euros: spread },
       { name: t.adverse, help: t.adverseHelp, euros: adverse },
-      { name: t.inventory, help: t.inventoryHelp, euros: total - spread - adverse },
+      { name: t.inventory, help: t.inventoryHelp, euros: stockPart(s) },
+      { name: t.exits, help: t.exitsHelp, euros: Math.round(s.exits) },
     ]
     const widest = Math.max(1, ...parts.map((p) => Math.abs(p.euros)))
     $('parts').replaceChildren(...parts.map((p) => {
@@ -364,8 +471,8 @@ async function boot(): Promise<void> {
 
     const rows = [
       { name: t.you, help: '', euros: total, me: true },
-      ...robots.map((r) => ({ name: t[r.name], help: `${t.robot}, ${t[`${r.name}Help`]}`, euros: Math.round(r.euros), me: false })),
-      ...(rival ? [{ name: t.challenger, help: '', euros: rival.score, me: false }] : []),
+      ...robots.map((r) => ({ name: t[r.name], help: `${t.robot}, ${r.name === 'slow' ? t.slowPlay : t[`${r.name}Help`]}`, euros: Math.round(r.euros), me: false })),
+      ...(asked ? [{ name: t.challenger, help: '', euros: asked.score, me: false }] : []),
     ].sort((a, b) => b.euros - a.euros)
     const line = (r: { name: string; help: string; euros: number; me: boolean }) => {
       const li = document.createElement('li')
@@ -395,9 +502,17 @@ async function boot(): Promise<void> {
     const curve = document.querySelector<SVGSVGElement>('#curve')
     if (curve) {
       curve.setAttribute('aria-label', t.curveAlt)
-      drawCurve(curve, game.mine, game.theirs, story ? [game.state.worst / POINT, game.state.worst / POINT + 200 / POINT] : null)
+      const scale = drawCurve(curve, game.mine, game.theirs, story ? [game.state.worst / POINT, game.state.worst / POINT + 200 / POINT] : null)
+      $('curve-top').textContent = money(lang, scale.high - 10)
+      $('curve-low').textContent = money(lang, scale.low + 10)
+      $('curve-zero').textContent = money(lang, 0)
+      $('curve-zero').style.top = `${scale.zero}%`
+      $('curve-zero').hidden = scale.zero < 22 || scale.zero > 78
+      $('curve-worst').hidden = story === null
+      $('curve-bell').hidden = [game.mine, game.theirs].every((g) => (g.at(-1) ?? 0) - (g.at(-2) ?? 0) > -4)
     }
     $('replay').hidden = !story
+    $<HTMLDetailsElement>('worst').open = story !== null
     $('story').replaceChildren()
     $('lessons').replaceChildren()
     $('worst-cost').textContent = story ? money(lang, story.cost) : t.noWorst
@@ -419,25 +534,34 @@ async function boot(): Promise<void> {
       high = Math.max(high, s.mid)
     }
     replay.session.free()
-    const { stock, picked, end } = story.marks
-    view.still(low, high, [stock, ...(picked ? [picked] : []), end])
 
     const shares = Math.abs(story.stock) * 100
-    const facts = [story.stock === 0 ? t.storyStockNone : story.stock > 0 ? t.storyStockLong(shares) : t.storyStockShort(shares)]
-    if (story.picked) {
+    const { stock, picked, end } = story.marks
+    const facts: [Place, string][] = [[stock, story.stock === 0 ? t.storyStockNone : story.stock > 0 ? t.storyStockLong(shares) : t.storyStockShort(shares)]]
+    if (story.picked && picked) {
       const at = price(lang, story.picked.price)
-      facts.push(story.picked.side > 0 ? t.storyPickedBuy(story.picked.count * 100, at) : t.storyPickedSell(story.picked.count * 100, at))
+      facts.push([picked, story.picked.side > 0 ? t.storyPickedBuy(story.picked.count * 100, at) : t.storyPickedSell(story.picked.count * 100, at)])
     }
     const cents = Math.round(Math.abs(story.move))
-    facts.push(cents < 3 ? t.storyFlat : t.storyMove(cents, story.move > 0))
-    $('story').replaceChildren(...facts.map((text, i) => {
+    facts.push([end, cents < 3 ? t.storyFlat : t.storyMove(cents, story.move > 0)])
+    if (story.exit) {
+      const { lots, paid, kept } = story.exit
+      facts.push([story.exit, t.storyExit(Math.abs(lots) * 100, money(lang, paid, false), kept < -paid ? money(lang, -kept, false) : null)])
+    }
+    facts.sort(([a], [b]) => a.step - b.step)
+    view.still(low, high, facts.map(([place], i) => ({ ...place, text: String(i + 1) })), story.worst)
+    $('story').replaceChildren(...facts.map(([, text], i) => {
       const li = document.createElement('li')
       li.append(Object.assign(document.createElement('i'), { textContent: String(i + 1) }), Object.assign(document.createElement('span'), { textContent: text }))
       return li
     }))
     const advice: string[] = []
     if (story.sign) advice.push(t.storySign(story.sign.buys, story.sign.sells))
-    if (story.wider !== null) advice.push(t.storyWider(money(lang, story.wider), money(lang, story.cost), new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(story.ahead / 100)))
+    if (story.exit) {
+      const { lots, paid, kept } = story.exit
+      advice.push(t.storyExit(Math.abs(lots) * 100, money(lang, paid, false), kept < -paid ? money(lang, -kept, false) : null))
+    }
+    if (story.wider !== null) advice.push(t.storyWider(money(lang, story.wider - story.cost, false), new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(story.ahead / 100), story.leave ? emptyName(story.leave) : null))
     $('lessons').replaceChildren(...advice.map((text) => Object.assign(document.createElement('p'), { textContent: text })))
   }
 
@@ -456,7 +580,7 @@ async function boot(): Promise<void> {
     }
     const same = again(moves)
     const lines = [same.s.fingerprint === state.fingerprint
-      ? t.rerunSame(moves.length, new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(same.ms))
+      ? t.rerunSame(moves.length, new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(Math.max(1, same.ms)))
       : t.rerunBroken]
     if (moves.length > 0) {
       const other = again(moves.slice(0, -1)).s
@@ -490,15 +614,15 @@ async function boot(): Promise<void> {
       const text = t[el.dataset.t as keyof Text]
       if (typeof text === 'string') el.textContent = text
     }
-    $('fractal').setAttribute('aria-label', t.fractalAlt)
+    for (const c of document.querySelectorAll('.fractal')) c.setAttribute('aria-label', t.fractalAlt)
+    $('plate').setAttribute('aria-label', t.plateAlt)
+    document.querySelector('.switch')?.setAttribute('aria-label', t.prices)
     $('cells').setAttribute('aria-label', t.cellsAlt)
     for (const a of document.querySelectorAll<HTMLAnchorElement>('[data-site]')) a.href = SITE[lang] + (a.dataset.site ? `#${a.dataset.site}` : '')
-    for (const g of document.querySelectorAll<HTMLElement>('[data-label]')) g.setAttribute('aria-label', g.dataset.label === 'gap' ? t.gap : t.shift)
     chart?.setLabels(labels())
     replayChart?.setLabels(labels())
     $('chart').setAttribute('aria-label', t.chartAlt)
-    settings()
-    sayProof?.()
+    proof?.say()
     if (document.body.dataset.screen === 'end') renderEnd()
   }
 
@@ -508,26 +632,36 @@ async function boot(): Promise<void> {
       store.set('lang', lang)
       translate()
     })
-  const openGame = () => prepare(challenge?.seed ?? (store.get(`played.${rules}`) ? freshSeed() : FIRST_SEED), true)
-  const openLesson = () => { prepare(LESSON_SEED, false, true) }
-  $('play').addEventListener('click', () => (store.get('taught') ? openGame() : openLesson()))
+  const openGame = () => {
+    level = readLadder(String(ladder.beaten)).chosen
+    prepare(challenge?.seed ?? (store.get(`played.${rules}`) ? nextSeed() : FIRST_SEED), true)
+  }
+  const openLesson = () => prepare(LESSON_SEED, false, true)
+  const play = () => go('#play', () => (store.get('taught') ? openGame() : openLesson()))
+  $('play').addEventListener('click', play)
+  $('made-play').addEventListener('click', play)
   $('lesson-again').addEventListener('click', openLesson)
+  $('lesson-end').addEventListener('click', () => go('#play', openLesson))
   $('lesson-skip').addEventListener('click', endLesson)
   $('lesson-next').addEventListener('click', goOn)
   $('start').addEventListener('click', start)
-  $('resume').addEventListener('click', () => { $('pause').hidden = true; start() })
-  const leave = () => {
-    running = false
-    controls.enabled = false
-    controls.releaseAll()
-    cancelAnimationFrame(frame)
-    show('home')
-  }
-  for (const id of ['quit', 'lesson-home', 'brief-home']) $(id).addEventListener('click', leave)
-  $('again').addEventListener('click', () => prepare(finished?.seed ?? seed, false))
-  $('fresh').addEventListener('click', () => { challenge = null; prepare(freshSeed(), false) })
+  $('resume').addEventListener('click', start)
+  for (const id of ['quit', 'lesson-home', 'brief-home']) $(id).addEventListener('click', () => go('', leave))
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href="#"], a[href="#made"]'))
+    a.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return
+      e.preventDefault()
+      const made = a.getAttribute('href') === '#made'
+      go(made ? '#made' : '', made ? openMade : leave)
+    })
+  $('again').addEventListener('click', () => { level = finished?.level ?? level; prepare(finished?.seed ?? seed, false) })
+  $('fresh').addEventListener('click', () => {
+    challenge = null
+    const opened = finished?.opened
+    if (opened) level = opened
+    prepare(nextSeed(), opened != null)
+  })
   $('hold').addEventListener('click', pause)
-  $('lesson-end').addEventListener('click', openLesson)
   $('rerun').addEventListener('click', rerun)
   $('share').addEventListener('click', () => void share())
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
@@ -535,9 +669,14 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') pause() })
 
   translate()
-  sayProof = showProof($<HTMLCanvasElement>('cells'), $<HTMLButtonElement>('verify'), $('verify-out'), () => ({ lang, t }))
-  let stopFractal = drawFractal($<HTMLCanvasElement>('fractal'), still.matches)
-  still.addEventListener('change', () => { stopFractal(); stopFractal = drawFractal($<HTMLCanvasElement>('fractal'), still.matches) })
+  proof = showProof($<HTMLCanvasElement>('cells'), $<HTMLButtonElement>('verify'), $('verify-out'), () => ({ lang, t }))
+  for (const c of document.querySelectorAll<HTMLCanvasElement>('.fractal')) {
+    let stop = drawFractal(c, still.matches)
+    still.addEventListener('change', () => { stop(); stop = drawFractal(c, still.matches) })
+  }
+  new ResizeObserver(() => { if (finished) drawSeal($<HTMLCanvasElement>('seal'), finished.mine, finished.theirs, finished.won, money(lang, finished.state.euros)) }).observe($('seal'))
+  if (location.hash === '#made') openMade()
+  else show('home')
   document.body.dataset.ready = '1'
 }
 

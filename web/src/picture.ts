@@ -1,16 +1,28 @@
 // The sums behind the chart, apart from the drawing so that they can be tested.
 import type { Trade } from './game'
 
-export interface Range { low: number; high: number }
-const LEAST = 24 // ticks always visible: small moves must look small
+// The camera keeps the price in the middle: there is always the same room above
+// it for those who buy and below it for those who sell.
+export interface Eye { centre: number; reach: number }
+const REACH = 13 // ticks seen on each side in calm times
+const FARTHEST = 34
 
-// The visible range follows the market: quick to open, slow to close.
-export function scaleTo(now: Range | null, seen: Range): Range {
-  const spare = Math.max(3, (LEAST - (seen.high - seen.low)) / 2)
-  const goal = { low: seen.low - spare, high: seen.high + spare }
-  if (!now) return goal
-  const ease = (from: number, to: number, opens: boolean) => from + (to - from) * (opens ? 0.35 : 0.03)
-  return { low: ease(now.low, goal.low, goal.low < now.low), high: ease(now.high, goal.high, goal.high > now.high) }
+export function look(now: Eye | null, mid: number, seen: { low: number; high: number }): Eye {
+  const centre = now ? now.centre + (mid - now.centre) * 0.16 : mid
+  const goal = Math.max(REACH, Math.min(FARTHEST, Math.max(seen.high - centre, centre - seen.low) + 2))
+  if (!now) return { centre, reach: goal }
+  // Quick to open, slow to close.
+  return { centre, reach: now.reach + (goal - now.reach) * (goal > now.reach ? 0.3 : 0.05) }
+}
+
+// A crowd keeps its look for a third of a second, or the picture would flicker.
+export class Mood {
+  now: 1 | -1 | 0 | null = null
+  private until = 0
+  see(at: number, way: 1 | -1 | 0 | null): void {
+    if (way === this.now) { this.until = at + 30; return }
+    if (way !== null || at >= this.until) { this.now = way; this.until = at + 30 }
+  }
 }
 
 // What a trade is worth once the market has moved on: the engine's margin and
@@ -72,4 +84,14 @@ export class Jumps {
       if (!fast) this.moving = false
     }
   }
+}
+
+// Of the jumps of a minute, how many cost next to nothing.
+export function dodged(mids: readonly number[], gains: readonly number[]): { won: number; all: number } {
+  const jumps = new Jumps()
+  const seen = new Set<Jump>()
+  mids.forEach((mid, i) => { jumps.push(i, mid); if (jumps.latest) seen.add(jumps.latest) })
+  // From one second before, so that a hasty exit counts too.
+  const won = [...seen].filter((j) => jumpResult(gains, { ...j, start: Math.max(0, j.start - 20) }) > -10)
+  return { won: won.length, all: seen.size }
 }

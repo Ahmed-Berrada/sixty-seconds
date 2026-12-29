@@ -1,5 +1,5 @@
 // The minute as two money curves. Drawn stretched: the texts are outside.
-export function drawCurve(host: SVGSVGElement, mine: readonly number[], theirs: readonly number[], worst: [number, number] | null): void {
+export function drawCurve(host: SVGSVGElement, mine: readonly number[], theirs: readonly number[], worst: [number, number] | null): { high: number; low: number; zero: number } {
   const all = [0, ...mine, ...theirs]
   const [low, high] = [Math.min(...all) - 10, Math.max(...all) + 10]
   const n = Math.max(1, mine.length - 1)
@@ -18,4 +18,5 @@ export function drawCurve(host: SVGSVGElement, mine: readonly number[], theirs: 
     make('path', { class: 'robot', d: path(theirs) }),
     make('path', { class: 'you', d: path(mine) }),
   )
+  return { high, low, zero: y(0) }
 }

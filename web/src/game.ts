@@ -5,8 +5,7 @@ export interface RawEngine {
   _rules_version(): number
   _session_new(seed: number, robot: number): number
   _session_free(s: number): void
-  _session_open(s: number, open: number): void
-  _session_quotes(s: number, width: number, skew: number): void
+  _session_press(s: number, button: number): void
   _session_step(s: number, steps: number): void
   _session_state(s: number): number
   _session_trades(s: number): number
@@ -14,13 +13,18 @@ export interface RawEngine {
 
 export const STEPS = 6000
 export const STEP_MS = 10
-export const WIDTHS = [2, 3, 6, 12, 24] as const
-export const START_WIDTH = 1
-export const MAX_SKEW = 6
-export const SKEW_STEP = 2 // what one press moves
+// The player's four buttons, in the engine's order. One of the first three is
+// always on; `empty` acts at once and leaves it as it is.
+export const BUTTONS = ['near', 'normal', 'far', 'empty'] as const
+export type Button = (typeof BUTTONS)[number]
+export type Distance = Exclude<Button, 'empty'>
+export const DISTANCES = ['near', 'normal', 'far'] as const
 export const LIMIT = 5
-export const ROBOTS = ['still', 'distant', 'balanced', 'attentive', 'reader', 'apprentice'] as const
-export const RIVAL = 'apprentice' // the robot shown during the game
+export const EXIT_COST = 10 // euros per lot, the engine's `exit_cost`
+// In the engine's order.
+export const ROBOTS = ['still', 'near', 'far', 'keeper', 'wary', 'slow', 'rival', 'master', 'masher', 'contrary'] as const
+export const LEVELS = ['slow', 'rival', 'master'] as const // the opponents, one after the other
+export type Level = (typeof LEVELS)[number]
 export type RobotName = (typeof ROBOTS)[number]
 
 export interface State {
@@ -30,40 +34,34 @@ export interface State {
   ask: number
   position: number
   euros: number
-  width: number
-  skew: number
+  distance: Distance
   done: boolean
   fills: number
   spread: number
   adverse: number
   inventory: number
+  exits: number
   worst: number
   fingerprint: string
 }
 export interface Trade { step: number; price: number; qty: number; side: 1 | -1; mine: boolean }
-export interface Move { step: number; width: number; skew: number }
+export interface Move { step: number; button: Button }
 
 export class Session {
   readonly moves: Move[] = []
   private readonly ptr: number
-  private width = START_WIDTH
-  private skew = 0
 
   constructor(private readonly raw: RawEngine, readonly seed: number, robot?: RobotName) {
     this.ptr = raw._session_new(seed, robot ? ROBOTS.indexOf(robot) : -1)
   }
 
-  quotes(width: number, skew: number): void {
-    const w = Math.max(0, Math.min(WIDTHS.length - 1, Math.round(width)))
-    const k = Math.max(-MAX_SKEW, Math.min(MAX_SKEW, Math.round(skew)))
-    if (w === this.width && k === this.skew) return
-    this.width = w
-    this.skew = k
-    this.moves.push({ step: this.state().now, width: w, skew: k })
-    this.raw._session_quotes(this.ptr, w, k)
+  press(button: Button): void {
+    const s = this.state()
+    if (s.done || s.distance === button || (button === 'empty' && s.position === 0)) return
+    this.moves.push({ step: s.now, button })
+    this.raw._session_press(this.ptr, BUTTONS.indexOf(button))
   }
 
-  open(yes: boolean): void { this.raw._session_open(this.ptr, yes ? 1 : 0) }
   step(n: number): void { this.raw._session_step(this.ptr, n) }
 
   state(): State {
@@ -72,7 +70,7 @@ export class Session {
     const v = (i: number) => h[i] ?? 0
     const hex = (n: number) => (n >>> 0).toString(16).padStart(8, '0')
     return {
-      now: v(0), mid: v(1) / 2, bid: v(2), ask: v(3), position: v(4), euros: v(5) / 2, width: v(6), skew: v(7),
+      now: v(0), mid: v(1) / 2, bid: v(2), ask: v(3), position: v(4), euros: v(5) / 2, distance: DISTANCES[v(6)] ?? 'normal', exits: v(7) / 2,
       done: v(8) === 1, fills: v(9), spread: v(10) / 2, adverse: v(11) / 2, inventory: v(12) / 2, worst: v(13),
       fingerprint: hex(v(15)) + hex(v(14)),
     }
@@ -92,12 +90,6 @@ export class Session {
   free(): void { this.raw._session_free(this.ptr) }
 }
 
-// Prices shifted to clear a stock have done their job once it is empty. Left
-// there, they would build the opposite one before anyone notices.
-export function cleared(before: number, after: number, skew: number): boolean {
-  return before !== 0 && skew !== 0 && Math.sign(skew) === -Math.sign(before) && before * after <= 0
-}
-
 // Feeds a recorded game back into a session, up to `until`.
 export class Replay {
   private next = 0
@@ -107,7 +99,7 @@ export class Replay {
     for (let now = this.session.state().now; now < until; ) {
       let move = this.moves[this.next]
       while (move && move.step <= now) {
-        this.session.quotes(move.width, move.skew)
+        this.session.press(move.button)
         move = this.moves[++this.next]
       }
       const stop = move ? Math.min(until, move.step) : until

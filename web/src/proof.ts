@@ -1,29 +1,69 @@
+import { palette, sheet } from './canvas'
 import type { Lang, Text } from './i18n'
 import type { Progress } from './verify'
 
-const ROWS = 8 // one per robot
+const COLUMNS = 25
+const ROWS = 16
 
-// One square per game: grey, then green when this browser finds the trades g++ found.
-export function showProof(canvas: HTMLCanvasElement, button: HTMLButtonElement, out: HTMLElement, now: () => { lang: Lang; t: Text }): () => void {
+// One square per game. Each carries a piece of an engraving: when every game
+// has been found identical, the number they make can be read.
+export function showProof(canvas: HTMLCanvasElement, button: HTMLButtonElement, out: HTMLElement, now: () => { lang: Lang; t: Text }): { say: () => void; run: () => void } {
   let state: Progress = { done: 0, all: 400, same: [], ms: 0 }
-  const draw = () => {
-    const g = canvas.getContext('2d')
-    if (!g || canvas.clientWidth === 0) return
-    const css = getComputedStyle(document.documentElement)
-    const [good, bad, rule] = ['--good', '--bad', '--rule'].map((n) => css.getPropertyValue(n).trim()) as [string, string, string]
+  let plate: HTMLCanvasElement | null = null
+  const c = palette()
+  function engrave(w: number, h: number): HTMLCanvasElement {
     const ratio = Math.min(2, devicePixelRatio || 1)
-    const columns = canvas.clientWidth < 500 ? 25 : 50
-    const rows = (ROWS * 50) / columns
-    const cell = canvas.clientWidth / columns
-    canvas.style.height = `${cell * rows}px`
-    canvas.width = Math.round(canvas.clientWidth * ratio)
-    canvas.height = Math.round(cell * rows * ratio)
-    g.setTransform(ratio, 0, 0, ratio, 0, 0)
+    const layer = (paint: (g: CanvasRenderingContext2D) => void) => {
+      const board = document.createElement('canvas')
+      board.width = Math.round(w * ratio)
+      board.height = Math.round(h * ratio)
+      const g = board.getContext('2d')
+      if (g) { g.scale(ratio, ratio); paint(g) }
+      return board
+    }
+    const pitch = w > 500 ? 6.4 : 4.4
+    const lines = (g: CanvasRenderingContext2D, angle: number, width: number, colour: string) => {
+      g.save()
+      g.translate(w / 2, h / 2)
+      g.rotate(angle)
+      g.fillStyle = colour
+      for (let y = -w; y < w; y += pitch) g.fillRect(-w, y, 2 * w, width)
+      g.restore()
+    }
+    const number = layer((g) => {
+      lines(g, -Math.PI / 4, pitch * 0.7, c.ink)
+      g.globalCompositeOperation = 'destination-in'
+      g.font = `700 ${h * 0.8}px ${c.font}`
+      g.textAlign = 'center'
+      const m = g.measureText('400')
+      g.translate(w / 2, h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2)
+      g.fillText('400', 0, 0, w * 0.92)
+    })
+    return layer((g) => { lines(g, Math.PI / 4, pitch * 0.24, c['good-line']); g.drawImage(number, 0, 0, w, h) })
+  }
+  const draw = () => {
+    const board = sheet(canvas)
+    if (!board) return
+    const { g, w, h } = board
+    if (!plate || plate.width !== canvas.width || plate.height !== canvas.height) plate = engrave(w, h)
+    const k = canvas.width / w
+    const [cw, ch] = [w / COLUMNS, h / ROWS]
+    g.clearRect(0, 0, w, h)
     for (let i = 0; i < state.all; i++) {
-      g.fillStyle = i >= state.done ? rule : state.same[i] ? good : bad
-      g.fillRect((i % columns) * cell + 1, Math.floor(i / columns) * cell + 1, cell - 2, cell - 2)
+      const [x, y] = [(i % COLUMNS) * cw, Math.floor(i / COLUMNS) * ch]
+      if (i >= state.done || !state.same[i]) {
+        g.fillStyle = i >= state.done ? c.rule : c.bad
+        g.globalAlpha = i >= state.done ? 0.45 : 1
+        g.fillRect(x + 0.5, y + 0.5, cw - 1.5, ch - 1.5)
+        g.globalAlpha = 1
+      } else {
+        g.fillStyle = c.lane
+        g.fillRect(x, y, cw - 1, ch - 1)
+        g.drawImage(plate, x * k, y * k, (cw - 1) * k, (ch - 1) * k, x, y, cw - 1, ch - 1)
+      }
     }
   }
+  void document.fonts.ready.then(() => { plate = null; draw() })
   let broken = false
   const say = () => {
     const { lang, t } = now()
@@ -34,7 +74,8 @@ export function showProof(canvas: HTMLCanvasElement, button: HTMLButtonElement, 
     else if (state.done > 0) out.textContent = t.verifying(state.done, state.all)
   }
   new ResizeObserver(draw).observe(canvas)
-  button.addEventListener('click', () => void (async () => {
+  const run = () => void (async () => {
+    if (button.disabled) return
     button.disabled = true
     broken = false
     try {
@@ -57,6 +98,7 @@ export function showProof(canvas: HTMLCanvasElement, button: HTMLButtonElement, 
       say()
     }
     button.disabled = false
-  })())
-  return say
+  })()
+  button.addEventListener('click', run)
+  return { say, run }
 }

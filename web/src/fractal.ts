@@ -41,7 +41,7 @@ export function seeded(seed: number): () => number {
   }
 }
 
-const DEPTH = 6
+const DEPTH = 5
 const GROW_MS = 1000
 const REST_MS = 260
 const HOLD_MS = 5200
@@ -51,7 +51,7 @@ export function drawFractal(canvas: HTMLCanvasElement, still: boolean): () => vo
   if (!ctx) return () => undefined
   const css = getComputedStyle(document.documentElement)
   const ink = css.getPropertyValue('--ink').trim()
-  const accent = css.getPropertyValue('--accent').trim()
+  const accent = css.getPropertyValue('--bad').trim()
   const stages: { from: Point[]; to: Point[] }[] = []
   let seed = 1963
   let start = performance.now()
@@ -78,7 +78,7 @@ export function drawFractal(canvas: HTMLCanvasElement, still: boolean): () => vo
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, w, h)
-    const pad = 10
+    const pad = 3
     // The shuffled curve can leave the [0, 1] band: keep room above and below.
     const X = (x: number) => pad + x * (w - 2 * pad)
     const Y = (y: number) => h - pad - ((y + 0.55) / 2.1) * (h - 2 * pad)

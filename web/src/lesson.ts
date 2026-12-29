@@ -1,26 +1,24 @@
-import { START_WIDTH, crowd, direction, type State, type Trade } from './game'
+import { crowd, direction, type Button, type State, type Trade } from './game'
 import type { Text } from './i18n'
-import { Jumps, jumpResult, type Jump } from './picture'
+import { Jumps, type Jump } from './picture'
 import { POINT } from './point'
 
-export type Key = 'tighter' | 'wider' | 'lower' | 'higher'
-export interface Card { text: string; key: Key | null; number: number; last: boolean }
-export const LESSON_STEPS = 5
-const FAR = 3 // index of a clearly wider pair of prices
-const [PRICES, , STOCK, CROWD, JUMP] = [0, 1, 2, 3, 4]
+export interface Card { text: string; press: Button | null; number: number; last: boolean }
+export const LESSON_STEPS = 6
+const [TRADE, STOCK, CROWD, AWAY, JUMP, BOTH] = [0, 1, 2, 3, 4, 5]
 
 // A real minute of market that stops at each new idea. Nothing is scripted:
 // every stage waits until the market shows what it wants to talk about.
 export class Lesson {
-  private stage = PRICES
+  private stage = TRADE
   private since = 0
   private readonly jumps = new Jumps()
+  private lean = 0 // when a crowd was last seen going one way
+  private held = 0 // lots, when the crowd turned against them
   private calls = 0 // jumps since the crowd card
-  private key: Key | null = null
   private seen: Jump | null = null
   private trades: Trade[] = []
   private mids: number[] = []
-  private gains: number[] = []
   private state: State | null = null
 
   constructor(private readonly price: (ticks: number) => string) {}
@@ -29,7 +27,6 @@ export class Lesson {
     this.state = s
     this.mids.push(s.mid)
     this.jumps.push(s.now / POINT, s.mid)
-    this.gains[s.now / POINT] = s.euros
     if (this.jumps.latest !== this.seen) { this.seen = this.jumps.latest; this.calls++ }
     this.trades.push(...trades)
   }
@@ -39,17 +36,18 @@ export class Lesson {
     this.observe(s, trades)
     const waited = s.now - this.since
     const way = direction(crowd(this.trades, s.now))
+    if (way === 1 || way === -1) this.lean = s.now
     const ready = [
-      () => s.now >= 150,
-      () => waited >= 60 && this.pair() !== null,
-      () => waited >= 60 && Math.abs(s.position) >= 3,
-      () => s.skew === 0 && (way === 1 || way === -1) && Math.abs(s.mid - (this.mids.at(-16) ?? s.mid)) < 6,
-      () => this.calls > 0 && this.calm(),
+      () => s.now >= 100 && this.pair() !== null,
+      () => waited >= 60 && s.position >= 3,
+      () => way === -1 && s.position >= 2 && Math.abs(s.mid - (this.mids.at(-16) ?? s.mid)) < 6,
+      () => waited >= 10,
+      () => this.calls > 0 && this.calm() && s.now - this.lean > 40,
+      () => waited >= 60 && way === 0,
     ][this.stage]
     if (!s.done && !ready?.()) return false
-    if (s.done) this.stage = JUMP
-    if (this.stage === CROWD) this.calls = 0
-    this.key = this.wanted(s)
+    if (s.done) this.stage = BOTH
+    if (this.stage === CROWD) { this.calls = 0; this.held = s.position }
     return true
   }
 
@@ -57,49 +55,34 @@ export class Lesson {
     const s = this.state
     const pair = this.pair()
     const text = !s ? '' : [
-      () => t.lessonPrices(this.price(s.bid), this.price(s.ask)),
       () => (!pair ? '' : t.lessonTrade(this.price(pair.buy), this.price(pair.sell), pair.sell - pair.buy)),
-      () => (s.position > 0 ? t.lessonLong(s.position * 100) : t.lessonShort(-s.position * 100)),
-      () => (this.crowdSide() > 0 ? t.lessonBuyers : t.lessonSellers),
+      () => t.lessonStock(s.position * 100),
+      () => t.lessonCrowd,
+      () => t.lessonAway,
       () => {
         if (!this.seen) return ''
         const cents = Math.round(Math.abs(this.seen.to - this.seen.from))
-        return t.lessonJump(cents, this.seen.to > this.seen.from, Math.round(jumpResult(this.gains, this.seen)), 5 * cents)
+        return t.lessonJump(cents, this.held * 100, this.held * cents)
       },
+      () => t.lessonBoth,
     ][this.stage]?.() ?? ''
-    return { text, key: this.key, number: this.stage + 1, last: this.stage === JUMP }
+    return { text, press: this.wanted, number: this.stage + 1, last: this.stage === BOTH }
   }
 
-  allows(key: Key): boolean { return this.key === key }
-
-  // After a press: has the player gone far enough?
-  satisfied(width: number, skew: number): boolean {
-    if (this.key === 'wider') return width >= FAR
-    if (this.key === 'tighter') return width <= START_WIDTH
-    // The market moves with each press: the stock may already be gone.
-    if (skew === 0) return true
-    return this.key === 'lower' ? skew <= -4 : skew >= 4
-  }
-
-  // The shop opens once the two prices have been introduced.
-  get open(): boolean { return this.stage > PRICES }
   // The stock is hidden until its own card: one idea at a time.
   get stockShown(): boolean { return this.stage >= STOCK }
 
   next(): void {
     this.stage++
     this.since = this.state?.now ?? 0
-    this.key = null
   }
 
-  private wanted(s: State): Key | null {
-    if (this.stage === CROWD) return s.width >= FAR ? null : 'wider'
-    if (this.stage === STOCK) return s.position > 0 ? 'lower' : 'higher'
-    return null
+  // The button each idea is learnt with: all four are pressed once.
+  private get wanted(): Button | null {
+    return this.stage === CROWD ? 'empty' : this.stage === AWAY ? 'far' : this.stage === JUMP ? 'normal' : this.stage === BOTH ? 'near' : null
   }
   // The jump is over, so the card gives its full size.
   private calm(): boolean { return Math.abs((this.mids.at(-1) ?? 0) - (this.mids.at(-5) ?? 0)) < 4 }
-  private crowdSide(): number { const c = crowd(this.trades, this.state?.now ?? 0); return c.buys - c.sells }
   // The latest purchase and the latest sale, when together they earned something.
   private pair(): { buy: number; sell: number } | null {
     const mine = this.trades.filter((t) => t.mine)

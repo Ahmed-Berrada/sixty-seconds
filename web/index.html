@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Soixante secondes, tenir un marché</title>
-    <meta name="description" content="Un jeu d’une minute : achète un peu moins cher, vends un peu plus cher, et bats le robot." />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="Un jeu d’une minute : ils vendent, ils achètent, tu es entre les deux. Bats le robot." />
+    <meta name="theme-color" content="#f1f5f4" />
     <meta property="og:title" content="Soixante secondes / Sixty Seconds" />
     <meta property="og:description" content="Tenir un marché pendant une minute. Make a market for one minute." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -14,125 +14,145 @@
   <body data-screen="home">
     <main id="home" class="screen">
       <header class="top">
-        <a class="back" data-site data-t="back"></a>
-        <button class="quiet" data-lang-toggle data-t="language"></button>
+        <a data-site data-t="back"></a>
+        <canvas class="fractal" role="img"></canvas>
+        <button data-lang-toggle data-t="language"></button>
       </header>
-      <section class="hero">
-        <div class="pitch">
-          <h1 data-t="headline"></h1>
+      <div class="plate">
+        <canvas id="plate" role="img"></canvas>
+        <p id="live" data-t="live"></p>
+      </div>
+      <div class="pitch">
+        <h1 data-t="headline"></h1>
+        <div>
           <p class="lead" data-t="intro"></p>
-          <p data-t="behind"></p>
           <div class="actions">
             <button id="play" class="main" data-t="play"></button>
-            <a class="second" href="#hood" data-t="noPlay"></a>
+            <a class="second" href="#made" data-t="made"></a>
           </div>
-          <p class="small"><span data-t="author"></span> <span data-t="simulated"></span></p>
         </div>
-        <figure>
-          <canvas id="fractal" role="img"></canvas>
-          <figcaption class="small" data-t="fractal"></figcaption>
-        </figure>
-      </section>
-      <section class="how" id="hood">
-        <h2 data-t="howTitle"></h2>
-        <p class="lead" data-t="howLead"></p>
-        <div class="proof">
-          <div>
-            <h3 data-t="proofTitle"></h3>
-            <p data-t="proof"></p>
-            <button id="verify" class="main" data-t="verify"></button>
-            <p id="verify-out" aria-live="polite"></p>
-          </div>
-          <canvas id="cells" role="img"></canvas>
+        <p class="small"><span data-t="author"></span> <span data-t="simulated"></span></p>
+      </div>
+    </main>
+
+    <main id="made" class="screen">
+      <header class="top">
+        <a href="#" data-t="home"></a>
+        <canvas class="fractal" role="img"></canvas>
+        <button data-lang-toggle data-t="language"></button>
+      </header>
+      <div class="proof">
+        <div>
+          <h1 data-t="madeTitle" tabindex="-1"></h1>
+          <p class="lead" data-t="madeIntro"></p>
+          <p data-t="agents"></p>
+          <p id="verify-out" aria-live="polite"></p>
+          <button id="verify" class="second" data-t="verify"></button>
         </div>
-        <div class="columns">
-          <div><h3 data-t="how1Title"></h3><p data-t="how1"></p></div>
-          <div><h3 data-t="how2Title"></h3><p data-t="how2"></p></div>
-          <div><h3 data-t="how3Title"></h3><p data-t="how3"></p></div>
-        </div>
-        <p class="links"><a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a> <a data-site="work" data-t="otherWork"></a> <a data-site="contact" data-t="contact"></a></p>
-      </section>
-      <footer class="small">
-        <span data-t="agents"></span>
+        <figure><canvas id="cells" role="img"></canvas><figcaption class="small" data-t="proof"></figcaption></figure>
+      </div>
+      <ol class="path">
+        <li><b data-t="path1"></b><span data-t="path1Text"></span></li>
+        <li><b data-t="path2"></b><span data-t="path2Text"></span></li>
+        <li><b data-t="path3"></b><span data-t="path3Text"></span></li>
+        <li><b data-t="path4"></b><span data-t="path4Text"></span></li>
+      </ol>
+      <div class="facts">
+        <p><strong data-t="fact1"></strong><span><span data-t="fact1Text"></span> <a href="https://github.com/Ahmed-Berrada/sixty-seconds/blob/main/engine/bench/bench.cpp" data-t="fact1Link"></a><span class="spread"><span data-t="half"></span><i style="--n: 40"></i><span>40 ns</span><span data-t="most"></span><i style="--n: 100"></i><span>100 ns</span><span data-t="nearly"></span><i style="--n: 150"></i><span>150 ns</span></span></span></p>
+        <p><strong data-t="fact2"></strong><span data-t="fact2Text"></span></p>
+        <p><strong data-t="fact3"></strong><span><span data-t="fact3Text"></span><span class="spread"><span data-t="bar1"></span><i style="--n: 26"></i><span>17 %</span><span data-t="bar2"></span><i style="--n: 87"></i><span>58 %</span><span data-t="bar3"></span><i style="--n: 134"></i><span>89 %</span></span><span data-t="fact3More"></span></span></p>
+      </div>
+      <nav class="links">
+        <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
+        <a data-site="work" data-t="otherWork"></a>
+        <a data-site="contact" data-t="contact"></a>
         <a href="./licences.txt" data-t="licence"></a>
-      </footer>
+        <button id="made-play" class="main" data-t="play"></button>
+      </nav>
+      <p class="small" data-t="limits"></p>
+      <p class="small" data-t="fractal"></p>
     </main>
 
     <main id="game" class="screen">
       <h1 class="unseen" data-t="brand"></h1>
       <div class="figures">
-        <div><span class="label" data-t="gain"></span><strong id="gain"></strong></div>
-        <div class="rival"><span class="label" data-t="theRobot"></span><strong id="rival"></strong></div>
-        <div class="end"><span class="label" data-t="time"></span><strong id="time"></strong></div>
-        <div class="stock"><span class="label" id="stock-text"></span><div id="stock"><i></i></div><button id="hold" class="quiet small" data-t="hold"></button></div>
+        <div><span class="label" id="you" data-t="gain"></span><strong id="gain"></strong></div>
+        <div><span class="label" id="rival-name"></span><strong id="rival"></strong></div>
+        <div><span class="label" data-t="time"></span><strong id="time"></strong></div>
+        <button id="hold" data-t="hold"></button>
       </div>
-      <ul class="legend">
-        <li class="price" data-t="legendPrice"></li>
-        <li class="you" data-t="legendYou"></li>
-        <li class="trades" data-t="legendTrades"></li>
-      </ul>
       <div id="lesson" role="group" aria-labelledby="lesson-count" hidden>
-        <div class="row"><span id="lesson-count" class="label"></span><button id="lesson-home" class="quiet small" data-t="quit"></button><button id="lesson-skip" class="quiet small" data-t="lessonSkip"></button></div>
+        <div class="row"><span id="lesson-count" class="label"></span><button id="lesson-home" class="quiet" data-t="home"></button><button id="lesson-skip" class="quiet" data-t="lessonSkip"></button></div>
         <p id="lesson-text" aria-live="polite"></p>
-        <div class="row"><p id="lesson-press"></p><button id="lesson-next" class="main"></button></div>
+        <div class="row"><p id="lesson-press"></p><button id="lesson-next" class="main" data-t="lessonNext"></button></div>
       </div>
       <div class="stage">
         <div id="chart" tabindex="0" role="application"></div>
-        <div id="brief" class="sheet" role="dialog" aria-labelledby="brief-title">
+        <div id="brief" class="sheet" role="dialog" aria-modal="true" aria-labelledby="brief-title">
           <h2 id="brief-title" data-t="briefTitle"></h2>
           <p id="challenge" hidden></p>
-          <ol>
-            <li data-t="brief1"></li>
-            <li data-t="brief2"></li>
-            <li data-t="brief3"></li>
-          </ol>
+          <div id="levels" role="group" aria-labelledby="brief-title"></div>
+          <p data-t="briefGoal"></p>
+          <ul>
+            <li class="one-way" data-t="briefOneWay"></li>
+            <li class="both" data-t="briefBoth"></li>
+          </ul>
+          <p id="legend" class="small" data-t="legend"></p>
+          <button id="start" class="main" data-t="start"></button>
           <div class="row">
-            <button id="start" class="main" data-t="start"></button>
             <button id="lesson-again" class="quiet" data-t="lessonAgain"></button>
-            <button id="brief-home" class="quiet" data-t="quit"></button>
+            <button id="brief-home" class="quiet" data-t="home"></button>
           </div>
-          <p class="small"><span class="touch" data-t="briefTouch"></span><span class="mouse" data-t="briefKeys"></span></p>
+          <p class="small mouse" data-t="briefKeys"></p>
         </div>
-        <div id="pause" class="sheet" role="dialog" aria-labelledby="pause-title" hidden>
+        <div id="pause" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
           <h2 id="pause-title" data-t="paused"></h2>
+          <button id="resume" class="main" data-t="resume"></button>
           <div class="row">
-            <button id="resume" class="main" data-t="resume"></button>
-            <button id="quit" class="quiet" data-t="quit"></button>
-            <a class="back" data-site data-t="back"></a>
+            <button id="quit" class="quiet" data-t="home"></button>
+            <a class="quiet" data-site data-t="back"></a>
           </div>
         </div>
       </div>
       <div class="pad">
-        <div role="group" data-label="gap"><p class="label"><span data-t="gap"></span><span id="gap" class="gauge" role="img"></span></p>
-          <button id="wider"><b data-t="wider"></b><small data-t="widerHelp"></small></button>
-          <button id="tighter"><b data-t="tighter"></b><small data-t="tighterHelp"></small></button></div>
-        <div role="group" data-label="shift"><p class="label"><span id="shift" data-t="shift"></span><span id="level" class="gauge" role="img"></span><button id="centre" data-t="centre"></button></p>
-          <button id="higher"><b data-t="higher"></b><small data-t="higherHelp"></small></button>
-          <button id="lower"><b data-t="lower"></b><small data-t="lowerHelp"></small></button></div>
+        <div class="switch" role="group">
+          <button id="near"><b data-t="near"></b><small data-t="nearHelp"></small></button>
+          <button id="normal"><b data-t="normal"></b><small data-t="normalHelp"></small></button>
+          <button id="far"><b data-t="far"></b><small data-t="farHelp"></small></button>
+        </div>
+        <button id="empty"><i></i><span><b id="empty-name"></b><small id="empty-cost"></small></span><span class="held"><strong id="stock"></strong><small id="stock-way"></small></span></button>
       </div>
     </main>
 
     <main id="end" class="screen">
       <header class="top">
-        <a class="back" data-site data-t="back"></a>
-        <button class="quiet" data-lang-toggle data-t="language"></button>
+        <a href="#" data-t="home"></a>
+        <canvas class="fractal" role="img"></canvas>
+        <button data-lang-toggle data-t="language"></button>
       </header>
       <section class="verdict">
         <h1 id="verdict" tabindex="-1"></h1>
         <p id="duel" class="lead"></p>
         <p id="why"></p>
+        <p id="goal"></p>
         <div class="actions">
-          <button id="fresh" class="main" data-t="fresh"></button>
+          <button id="fresh" class="main"></button>
           <button id="again" class="second" data-t="same"></button>
           <button id="share" class="second" data-t="share"></button>
         </div>
-        <button id="lesson-end" class="quiet small" data-t="lessonAgain"></button>
+        <p class="small" data-t="shareHelp"></p>
         <p id="share-out" class="small" aria-live="polite"></p>
       </section>
+      <figure>
+        <canvas id="seal" role="img"></canvas>
+        <figcaption class="small" data-t="seal"></figcaption>
+      </figure>
       <section class="curve">
         <h2 data-t="curveTitle"></h2>
-        <svg id="curve" role="img"></svg>
-        <p class="small"><span class="key you" data-t="gain"></span><span class="key robot" data-t="theRobot"></span></p>
+        <div class="axes"><svg id="curve" role="img"></svg><span id="curve-top"></span><span id="curve-zero"></span><span id="curve-low"></span></div>
+        <p class="small times"><span>0 s</span><span>30 s</span><span>60 s</span></p>
+        <p class="small keys"><span class="key you" id="curve-you"></span><span class="key robot" id="curve-rival"></span><span class="key worst" id="curve-worst" data-t="replayTitle"></span></p>
+        <p id="curve-bell" class="small" data-t="curveBell"></p>
       </section>
       <section class="more">
         <details id="worst">
@@ -157,14 +177,16 @@
           <p class="small"><span data-t="fingerprint"></span> <code id="print"></code></p>
         </details>
       </section>
-      <footer class="small">
-        <span><span data-t="author"></span> <span data-t="simulated"></span></span>
-        <a data-site data-t="back"></a>
+      <nav class="links">
+        <button id="lesson-end" data-t="lessonAgain"></button>
+        <a href="#made" data-t="made"></a>
         <a data-site="work" data-t="otherWork"></a>
-        <a href="https://github.com/Ahmed-Berrada/sixty-seconds" data-t="source"></a>
         <a data-site="contact" data-t="contact"></a>
-      </footer>
+        <a data-site data-t="back"></a>
+      </nav>
+      <p class="small foot"><span data-t="author"></span> <span data-t="simulated"></span></p>
     </main>
+    <canvas id="turn" aria-hidden="true" hidden></canvas>
     <noscript>Ce jeu a besoin de JavaScript. This game needs JavaScript.</noscript>
   </body>
 </html>

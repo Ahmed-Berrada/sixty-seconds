@@ -34,9 +34,9 @@ EMSCRIPTEN_KEEPALIVE Session* session_new(std::uint32_t seed, int robot) {
 }
 EMSCRIPTEN_KEEPALIVE void session_free(Session* s) { delete s; }
 
-EMSCRIPTEN_KEEPALIVE void session_quotes(Session* s, int width, int skew) { s->game.set_quotes(width, skew); }
-
-EMSCRIPTEN_KEEPALIVE void session_open(Session* s, int open) { s->game.set_open(open != 0); }
+EMSCRIPTEN_KEEPALIVE void session_press(Session* s, int button) {
+  if (button >= 0 && button < static_cast<int>(Button::Count)) s->game.press(static_cast<Button>(button));
+}
 
 EMSCRIPTEN_KEEPALIVE void session_step(Session* s, int steps) {
   for (int i = 0; i < steps && !s->game.done(); ++i) {
@@ -45,14 +45,14 @@ EMSCRIPTEN_KEEPALIVE void session_step(Session* s, int steps) {
   }
 }
 
-// now, mid*2, bid, ask, position, equity, width, skew, done, fills,
+// now, mid*2, bid, ask, position, equity, distance, exits, done, fills,
 // spread, adverse, inventory, worst window, fingerprint (2 words)
 EMSCRIPTEN_KEEPALIVE const std::int32_t* session_state(Session* s) {
   const Game& g = s->game;
   const Result r = g.done() ? g.result() : Result{};
   const std::uint64_t h = g.fingerprint();
   s->state = {g.now(), g.mid2(), g.player_bid(), g.player_ask(), g.position(), amount(g.equity()),
-              g.width_index(), g.skew(), g.done() ? 1 : 0, static_cast<std::int32_t>(g.fills().size()),
+              static_cast<std::int32_t>(g.distance()), amount(g.exits()), g.done() ? 1 : 0, static_cast<std::int32_t>(g.fills().size()),
               amount(r.spread), amount(r.adverse), amount(r.inventory), g.done() ? g.worst_start() : 0,
               static_cast<std::int32_t>(h & 0xFFFFFFFFU), static_cast<std::int32_t>(h >> 32U)};
   return s->state.data();

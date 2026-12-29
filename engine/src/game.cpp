@@ -26,11 +26,13 @@ Game::Game(std::uint64_t seed, const Params& params)
   draw_path();
   mid2_.reserve(kSteps + 1);
   equity_.reserve(kSteps + 1);
+  kept_.reserve(kSteps + 1);
   mid2_.push_back(2 * p_.start_price);
   for (int i = 0; i < kWarmup; ++i) move_makers();
   mid2_.clear();
   mid2_.push_back(2 * p_.start_price);
   equity_.push_back(0);
+  kept_.push_back(0);
 }
 
 // Everything the player cannot influence is drawn first, on its own stream:
@@ -41,28 +43,46 @@ void Game::draw_path() {
   burst_.assign(n, 0);
   std::vector<std::int32_t> push(n, 0);
 
-  const std::int32_t bursts = p_.jumps + p_.rushes;
+  const std::int32_t jumps = p_.jumps_min + path_rng_.below(p_.jumps_max - p_.jumps_min + 1);
+  const std::int32_t false_alarms = path_rng_.below(p_.false_alarms + 1);
+  const std::int32_t bursts = jumps + p_.rushes + false_alarms;
   std::vector<std::uint8_t> real(static_cast<std::size_t>(bursts), 1);
   for (std::int32_t i = 0; i < p_.rushes; ++i) real[static_cast<std::size_t>(i)] = 0;
+  for (std::int32_t i = 0; i < false_alarms; ++i) real[static_cast<std::size_t>(p_.rushes + i)] = 2;
   for (std::int32_t i = bursts - 1; i > 0; --i)
     std::swap(real[static_cast<std::size_t>(i)], real[static_cast<std::size_t>(path_rng_.below(i + 1))]);
 
-  constexpr std::int32_t kFirst = 300;
-  const std::int32_t slot = (kSteps - kFirst - 200) / std::max(bursts, 1);
-  const std::int32_t room = std::max(1, slot - p_.alert_steps - p_.jump_steps - 100);
-  std::int32_t last = path_rng_.below(2) == 0 ? -1 : 1;
+  // The crowds come at irregular times and last more or less long: neither a
+  // stopwatch nor the last jump says when the next one is due. The last may come
+  // with the bell: an end known to be quiet would be free money.
+  constexpr std::int32_t kFirst = 20;
+  std::vector<std::int32_t> alerts;
+  std::int32_t spare = kSteps - kFirst;
   for (std::int32_t i = 0; i < bursts; ++i) {
-    const std::int32_t start = kFirst + i * slot + path_rng_.below(room);
+    alerts.push_back(p_.alert_min + path_rng_.below(p_.alert_max - p_.alert_min + 1));
+    spare -= alerts.back() + p_.jump_steps + p_.calm_min;
+  }
+  spare = std::max(0, spare);
+  std::vector<std::int32_t> waits;
+  for (std::int32_t i = 0; i < bursts; ++i) waits.push_back(path_rng_.below(spare + 1));
+  std::sort(waits.begin(), waits.end());
+  std::int32_t last = path_rng_.below(2) == 0 ? -1 : 1;
+  std::int32_t busy = kFirst;
+  for (std::int32_t i = 0; i < bursts; ++i) {
+    const std::int32_t alert = alerts[static_cast<std::size_t>(i)];
+    const std::int32_t start = busy + waits[static_cast<std::size_t>(i)];
+    busy += alert + p_.jump_steps + p_.calm_min;
     const std::int32_t sign = path_rng_.below(100) < p_.trend ? last : -last;
     const std::int32_t size = p_.jump_min + path_rng_.below(p_.jump_max - p_.jump_min + 1);
     starts_.push_back(start);
-    const bool jump = real[static_cast<std::size_t>(i)] != 0;
-    for (std::int32_t k = 0; k < p_.alert_steps; ++k)
-      burst_[static_cast<std::size_t>(start + k)] = jump ? static_cast<std::int8_t>(sign) : kRush;
-    if (!jump) continue;
+    alerts_.push_back(alert);
+    const std::uint8_t kind = real[static_cast<std::size_t>(i)];
+    for (std::int32_t k = 0; k < alert; ++k)
+      burst_[static_cast<std::size_t>(start + k)] = kind != 0 ? static_cast<std::int8_t>(sign) : kRush;
+    if (kind != 1) continue;
     last = sign;
     for (std::int32_t k = 0; k < p_.jump_steps; ++k)
-      push[static_cast<std::size_t>(start + p_.alert_steps + k)] = sign * size * kUnit / p_.jump_steps;
+      push[static_cast<std::size_t>(start + alert + k)] = sign * size * kUnit / p_.jump_steps;
   }
 
   std::int32_t v = p_.start_price * kUnit;
@@ -84,7 +104,7 @@ void Game::move_makers() {
   // Pull the quotes that the move has made too generous, and the forgotten ones.
   for (const Side side : {Side::Buy, Side::Sell}) {
     const Price dir = side == Side::Buy ? -1 : 1;
-    for (Price b = book_.best_without(side, Owner::Player); b != kNoPrice && (b - c) * dir < 1;
+    for (Price b = book_.best_without(side, Owner::Player); b != kNoPrice && (b - c) * dir < p_.maker_gap;
          b = book_.best_without(side, Owner::Player))
       while (book_.cancel_oldest(side, b, Owner::Maker) > 0) {}
     for (Price d = kDepth + 1; d <= kDepth + 8; ++d)
@@ -93,7 +113,7 @@ void Game::move_makers() {
   for (std::int32_t i = 0; i < p_.refill * 2; ++i) {
     const Side side = (i % 2) == 0 ? Side::Buy : Side::Sell;
     // The smaller of two draws: the levels near the market are looked after more often.
-    const Price d = 1 + std::min(maker_rng_.below(kDepth), maker_rng_.below(kDepth));
+    const Price d = p_.maker_gap + std::min(maker_rng_.below(kDepth), maker_rng_.below(kDepth));
     const Qty size = 1 + maker_rng_.below(3);
     const Price price = c + (side == Side::Buy ? -d : d);
     // A steady size per price gives the book visible walls.
@@ -111,9 +131,9 @@ void Game::move_makers() {
   }
 }
 
-void Game::set_quotes(std::int32_t width_index, Price skew) {
-  width_ = std::clamp(width_index, 0, static_cast<std::int32_t>(kWidths.size()) - 1);
-  skew_ = std::clamp(skew, -kMaxSkew, kMaxSkew);
+void Game::press(Button button) {
+  if (button != Button::Empty) distance_ = button;
+  else leaving_ = position_ != 0;
 }
 
 void Game::move_player() {
@@ -122,19 +142,17 @@ void Game::move_player() {
   std::int32_t sum = 0;
   for (std::int32_t k = -kSmooth; k <= kSmooth; ++k) sum += mid2_at(std::max(0, now_ - p_.player_lag + k));
   const std::int32_t ref = floor_div(sum + kSmooth, 2 * kSmooth + 1);
-  const Price w = kWidths[static_cast<std::size_t>(width_)];
-  // A dealer never pays more than the market, nor sells for less. Without this,
-  // buying at any price ahead of a jump beat every other plan.
-  Price bid = floor_div(ref, 2) + std::min(skew_ - w, -1);
-  Price ask = floor_div(ref + 1, 2) + std::max(skew_ + w, 1);
+  const Price w = kDistance[static_cast<std::size_t>(distance_)];
+  Price bid = floor_div(ref, 2) - w;
+  Price ask = floor_div(ref + 1, 2) + w;
   // The player's prices wait in the book: they never cross it.
   const Price best_ask = book_.best_without(Side::Sell, Owner::Player);
   const Price best_bid = book_.best_without(Side::Buy, Owner::Player);
   if (best_ask != kNoPrice) bid = std::min(bid, best_ask - 1);
   if (best_bid != kNoPrice) ask = std::max(ask, best_bid + 1);
 
-  const bool buy_room = open_ && position_ < kInventoryLimit;
-  const bool sell_room = open_ && position_ > -kInventoryLimit;
+  const bool buy_room = position_ < kInventoryLimit;
+  const bool sell_room = position_ > -kInventoryLimit;
   // Both old prices leave before a new one enters: a new buy placed above the
   // old sell would trade with it.
   if (want_bid_ != bid || !buy_room) book_.cancel(bid_id_);
@@ -194,8 +212,8 @@ void Game::absorb(const std::vector<Trade>& trades) {
     if (t.maker != Owner::Player) continue;
     const std::int32_t sign = t.taker_side == Side::Sell ? 1 : -1;
     position_ += sign * t.qty;
-    cash_ -= std::int64_t{sign} * t.qty * t.price;
-    fills_.push_back({now_, sign, t.price, t.qty, mid2(), t.taker != Owner::Noise});
+    cash_ -= std::int64_t{sign} * t.qty * 2 * t.price;
+    fills_.push_back({now_, sign, t.price, t.qty, mid2(), t.taker == Owner::Informed});
     (sign > 0 ? bid_ready_ : ask_ready_) = now_ + p_.requote_steps;
   }
 }
@@ -210,54 +228,64 @@ void Game::step() {
   if (done()) return;
   ++now_;
   move_makers();
+  if (leaving_) leave();
   move_player();
   trade_flow();
   refresh_mid();
   equity_.push_back(equity());
-  if (done()) close_position();
-}
-
-void Game::close_position() {
-  book_.cancel(bid_id_);
-  book_.cancel(ask_id_);
-  if (position_ != 0) {
-    const Side side = position_ > 0 ? Side::Sell : Side::Buy;
-    const Qty left = std::abs(position_);
-    const Price limit = side == Side::Sell ? mid2() / 2 - kSpan / 4 : mid2() / 2 + kSpan / 4;
-    scratch_.clear();
-    book_.submit(side, limit, left, Owner::Player, false, scratch_);
-    const std::int64_t before = equity();
-    for (const Trade& t : scratch_) {
-      const std::int32_t sign = side == Side::Buy ? 1 : -1;
-      position_ += sign * t.qty;
-      cash_ -= std::int64_t{sign} * t.qty * t.price;
-    }
-    exit_cost_ = equity() - before;
+  kept_.push_back(equity() - exits_);
+  if (done() && position_ != 0) {
+    leave();
     equity_.back() = equity();
   }
-  mix(static_cast<std::uint64_t>(cash_));
+  if (done()) mix(static_cast<std::uint64_t>(cash_));
+}
+
+// Another dealer takes the whole position at once, outside the book, at a price
+// known in advance: that many ticks worse than the market.
+void Game::leave() {
+  leaving_ = false;
+  if (position_ == 0) return;
+  book_.cancel(bid_id_);
+  book_.cancel(ask_id_);
+  const std::int32_t sign = position_ > 0 ? -1 : 1;
+  const Qty qty = std::abs(position_);
+  const std::int64_t cost = std::int64_t{2} * qty * p_.exit_cost;
+  cash_ -= std::int64_t{sign} * qty * mid2() + cost;
+  exits_ -= cost;
+  position_ = 0;
+  bid_ready_ = ask_ready_ = now_ + p_.rest_steps;
+  fills_.push_back({now_, sign, mid2() / 2 + sign * p_.exit_cost, qty, mid2(), false, true});
+  mix(static_cast<std::uint64_t>(now_));
+  mix(static_cast<std::uint64_t>(mid2()));
+  mix(static_cast<std::uint64_t>(qty));
 }
 
 Result Game::result() const {
   Result r;
   r.total = equity();
+  r.exits = exits_;
   const std::int32_t end = mid2();
   for (const Fill& f : fills_) {
     const std::int32_t later = mid2_at(std::min(f.step + kMarkout, now_));
     const std::int64_t signed_qty = std::int64_t{f.sign} * f.qty;
+    if (f.exit) {
+      r.inventory += signed_qty * (end - f.mid2);
+      continue;
+    }
     r.spread += signed_qty * (f.mid2 - 2 * f.price);
     r.adverse += signed_qty * (later - f.mid2);
     r.inventory += signed_qty * (end - later);
   }
-  r.inventory += exit_cost_;
   return r;
 }
 
+// Paying to leave is a decision, often a good one: only the market's blows count.
 std::int32_t Game::worst_start() const {
   std::int32_t worst = 0;
   std::int64_t drop = 0;
   for (std::int32_t s = 0; s + kWorstWindow <= now_; ++s) {
-    const std::int64_t d = equity_[static_cast<std::size_t>(s + kWorstWindow)] - equity_[static_cast<std::size_t>(s)];
+    const std::int64_t d = kept_[static_cast<std::size_t>(s + kWorstWindow)] - kept_[static_cast<std::size_t>(s)];
     if (d < drop) {
       drop = d;
       worst = s;
