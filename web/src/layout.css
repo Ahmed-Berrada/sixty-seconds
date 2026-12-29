@@ -274,4 +274,5 @@ details[open] { padding-bottom: 20px; }
 
 /* A pause is for resting, not for reading the crowd at leisure. */
 #chart:has(~ #pause:not([hidden])) canvas, .stage:has(#pause:not([hidden])) #chart canvas { filter: blur(14px); }
+@media (max-width: 360px) { .tools { gap: 0; } .brand { gap: 8px; font-size: 0.84rem; } .mark { width: 28px; height: 28px; } }
 @media (max-width: 380px) and (orientation: portrait) { .figures strong { font-size: 1.5rem; } }

@@ -90,6 +90,11 @@ for (const { name, width, height, touch } of SIZES) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/end-${width}-${height}.png`, fullPage: true })
     expect(await faults(page)).toEqual([])
+    // Another theme changes the colours, not what the reader has opened.
+    await page.locator('#worst > summary').click()
+    await page.click('#end [data-theme-toggle]')
+    await expect(page.locator('#worst')).not.toHaveAttribute('open')
+    await expect(page.locator('#rerun-out li').first()).toContainText('même empreinte')
     const before = Date.now()
     await page.click('#again')
     await expect(page.locator('#time')).toHaveText('60 s')
@@ -268,6 +273,11 @@ test('light or dark: the system decides, then the reader', async ({ browser }) =
   await page.reload()
   await page.waitForSelector('body[data-ready]')
   expect(await paper()).toBe('rgb(255, 255, 255)')
+  // The choice is there before the engine: no flash of the other theme.
+  await page.route('**/*.wasm', (route) => setTimeout(() => void route.continue(), 800))
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  expect(await paper()).toBe('rgb(255, 255, 255)')
+  await page.waitForSelector('body[data-ready]')
   await page.click('#home a[href="#made"]')
   await screen(page, 'made')
   await page.click('#made [data-theme-toggle]')

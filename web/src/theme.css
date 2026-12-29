@@ -23,9 +23,9 @@
   --soft: #b4b4b4;
   --rule: #313131;
   --good: #308f66;
-  --bad: #ff9a90;
+  --bad: #ff6f61;
   --good-line: #308f66;
-  --bad-line: #ff9a90;
+  --bad-line: #ff6f61;
 }
 /* The same, before the script has run. */
 @media (prefers-color-scheme: dark) {
@@ -37,8 +37,8 @@
     --soft: #b4b4b4;
     --rule: #313131;
     --good: #308f66;
-    --bad: #ff9a90;
+    --bad: #ff6f61;
     --good-line: #308f66;
-    --bad-line: #ff9a90;
+    --bad-line: #ff6f61;
   }
 }

@@ -182,7 +182,7 @@ export class MarketChart {
     return room / 2 - ((price - centre) / reach) * (room / 2)
   }
 
-  private draw(): void {
+  draw(): void {
     const board = sheet(this.canvas)
     if (!board) return
     this.g = board.g

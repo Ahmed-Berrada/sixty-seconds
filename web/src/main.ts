@@ -679,19 +679,24 @@ async function boot(): Promise<void> {
 
   // Light or dark: the system decides, until the reader does.
   const night = matchMedia('(prefers-color-scheme: dark)')
+  let chosen = store.get('theme') // kept here too: storage may be blocked
+  let worn: string | null = null
   const dress = () => {
-    const theme = store.get('theme') ?? (night.matches ? 'dark' : 'light')
+    const theme = chosen === 'dark' || chosen === 'light' ? chosen : night.matches ? 'dark' : 'light'
+    if (theme === worn) return
+    worn = theme
     document.documentElement.dataset.theme = theme
     for (const b of document.querySelectorAll('[data-theme-toggle]')) b.setAttribute('aria-pressed', String(theme === 'dark'))
     repaint()
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', palette().paper)
     dispatchEvent(new Event('repaint'))
-    if (chart && !running) chart.show()
-    if (document.body.dataset.screen === 'end') renderEnd()
+    chart?.draw()
+    replayChart?.draw()
+    if (finished) drawSeal($<HTMLCanvasElement>('seal'), finished.mine, finished.theirs, finished.won, money(lang, finished.state.euros))
   }
   night.addEventListener('change', dress)
   for (const b of document.querySelectorAll('[data-theme-toggle]'))
-    b.addEventListener('click', () => { store.set('theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'); dress() })
+    b.addEventListener('click', () => { chosen = worn === 'dark' ? 'light' : 'dark'; store.set('theme', chosen); dress() })
 
   translate()
   dress()
