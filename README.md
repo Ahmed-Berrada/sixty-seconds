@@ -76,6 +76,8 @@ Ryzen 7 7735HS, Ubuntu 24.04 under WSL2, g++ 13.3 `-O3`, one pinned core, one mi
 
 ## Run it
 
+The rules the code follows are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ```bash
 cmake --preset gcc && cmake --build --preset gcc && ctest --preset gcc
 ```
