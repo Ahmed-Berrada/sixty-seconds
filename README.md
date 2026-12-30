@@ -93,3 +93,7 @@ The first needs CMake, Ninja and g++ 13; the second Emscripten 5.0.7 (`EMSDK` se
 ## Credits
 
 Designed by [Ahmed Berrada](https://github.com/Ahmed-Berrada). The butterfly is a closed orbit of Edward Lorenz's equations. Font: Figtree, SIL OFL.
+
+## License
+
+© 2026 Ahmed Berrada. All rights reserved. See [LICENSE](LICENSE).
